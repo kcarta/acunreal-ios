@@ -1,4 +1,5 @@
 #include "Mobile/ACEMobileWidget.h"
+#include "Widgets/SNullWidget.h"
 #include "Mods/ACEPluginSubsystem.h"
 #include "Mods/ACEPluginPresentation.h"
 #include "Engine/GameInstance.h"
@@ -13,6 +14,7 @@
 void UACEMobileWidget::RefreshPluginRail()
 {
     if(!PluginRailHost)return;
+    if(ACEMobile::PluginsHidden()){if(RailSize!=FVector2D(-1,-1)){RailSize=FVector2D(-1,-1);PluginRailHost->SetContent(SNullWidget::NullWidget);}return;}
     auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>();if(!Host)return;
     TArray<FString> Enabled;
     for(const auto& Id:Host->PluginDisplayOrder())

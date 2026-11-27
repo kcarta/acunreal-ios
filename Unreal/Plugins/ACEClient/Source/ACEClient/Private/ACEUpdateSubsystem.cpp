@@ -264,6 +264,12 @@ FString UACEUpdateSubsystem::PayloadPath() const { return CacheDirectory() / (PL
 
 void UACEUpdateSubsystem::Check(bool bAutomatic)
 {
+#if PLATFORM_IOS
+    // Private development build: new versions are installed from the Mac
+    // (Unreal/Build/iOS/build_ios.sh), never downloaded by the app.
+    (void)bAutomatic;
+    State = EACEUpdateState::Idle; Message = TEXT("Updates are installed from the Mac with build_ios.sh.");
+#else
     if (IsBusy() || State == EACEUpdateState::Checking || !CanStartRequest()) return;
     const double Now = FPlatformTime::Seconds();
     if (bAutomatic && (GIsEditor || FApp::IsUnattended() || bAutoUpdatePaused
@@ -291,6 +297,7 @@ void UACEUpdateSubsystem::Check(bool bAutomatic)
         Message = State == EACEUpdateState::Available ? FString::Printf(TEXT("Version %s is available (%.0f MB)."), *Release.Version, Release.Bytes / 1048576.) : TEXT("You have the latest version.");
     });
     if (!Request->ProcessRequest()) { Request.Reset(); Fail(TEXT("Could not check for updates. You can still log in.")); }
+#endif
 }
 
 void UACEUpdateSubsystem::Download()

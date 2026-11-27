@@ -1,0 +1,139 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Widgets/SWidget.h"
+#include "Styling/SlateColor.h"
+#include "Fonts/SlateFontInfo.h"
+
+class UTexture2D;
+
+/**
+ * iPhone touch UI kit: iOS-style structure (materials, sheets, grouped lists,
+ * segmented controls, steppers, context menus, haptics) with AC art for item and
+ * spell icons and a gold accent. All sizes are in the touch HUD's logical units
+ * (540 high). Design: Docs/iOS/DESIGN.md; review: Unreal/Docs/IOS_PORT_REVIEW.md ("Touch interface").
+ */
+namespace ACEMobileKit
+{
+    // ---- Tokens ----
+    namespace Color
+    {
+        ACECLIENT_API FLinearColor Material();       // dark translucent panel fill
+        ACECLIENT_API FLinearColor MaterialThick();  // sheets
+        ACECLIENT_API FLinearColor Card();           // opaque grouped-list card
+        ACECLIENT_API FLinearColor OnAccent();       // text on a gold fill
+        ACECLIENT_API FLinearColor Stroke();         // hairline around materials
+        ACECLIENT_API FLinearColor Separator();
+        ACECLIENT_API FLinearColor Fill();           // controls on a material
+        ACECLIENT_API FLinearColor FillPressed();
+        ACECLIENT_API FLinearColor Label();
+        ACECLIENT_API FLinearColor Secondary();
+        ACECLIENT_API FLinearColor Tertiary();       // footnotes and section headers (still bright)
+        ACECLIENT_API FLinearColor Disabled();       // disabled controls only, never text you need to read
+        ACECLIENT_API FLinearColor Accent();         // AC gold
+        ACECLIENT_API FLinearColor AccentFill();
+        ACECLIENT_API FLinearColor Danger();
+        ACECLIENT_API FLinearColor Success();
+        ACECLIENT_API FLinearColor Warning();
+        ACECLIENT_API FLinearColor Dim();            // backdrop behind modal menus
+        // iOS system hues for icon tiles and status.
+        ACECLIENT_API FLinearColor Blue();
+        ACECLIENT_API FLinearColor Purple();
+        ACECLIENT_API FLinearColor Teal();
+        ACECLIENT_API FLinearColor Indigo();
+        ACECLIENT_API FLinearColor Pink();
+        ACECLIENT_API FLinearColor Brown();
+        ACECLIENT_API FLinearColor Gray();
+        ACECLIENT_API FLinearColor Yellow();
+    }
+    namespace Font
+    {
+        ACECLIENT_API FSlateFontInfo LargeTitle();
+        ACECLIENT_API FSlateFontInfo Title();
+        ACECLIENT_API FSlateFontInfo Headline();
+        ACECLIENT_API FSlateFontInfo Body();
+        ACECLIENT_API FSlateFontInfo Callout();
+        ACECLIENT_API FSlateFontInfo Subhead();
+        ACECLIENT_API FSlateFontInfo Footnote();
+        ACECLIENT_API FSlateFontInfo SectionHeader();
+        ACECLIENT_API FSlateFontInfo Caption();
+    }
+    constexpr float RowHeight = 60.f;      // Apple's 44 pt minimum touch target (1 pt = 1.37 units)
+    constexpr float ControlRadius = 10.f;
+    constexpr float CardRadius = 14.f;
+    constexpr float SheetRadius = 18.f;
+
+    // ---- Feedback ----
+    enum class EHaptic : uint8 { Light, Medium, Heavy, Selection, Success, Warning, Error };
+    /** iPhone Taptic Engine; no-op elsewhere. */
+    ACECLIENT_API void Haptic(EHaptic Kind);
+
+    // ---- Building blocks ----
+    /** Rounded translucent panel ("material"), optionally with real background blur. */
+    ACECLIENT_API TSharedRef<SWidget> Material(TSharedRef<SWidget> Content, float Radius = CardRadius,
+        FMargin Padding = FMargin(12), bool bBlur = false, FLinearColor Fill = FLinearColor::Transparent);
+    ACECLIENT_API TSharedRef<SWidget> Text(const FString& Value, const FSlateFontInfo& Font, FLinearColor Color, bool bWrap = false);
+    /** Texture icon (DAT item / spell art) with an optional rounded tile behind it. */
+    ACECLIENT_API TSharedRef<SWidget> Icon(UTexture2D* Texture, float Size, bool bTile = true);
+
+    /** Pressable surface: tap, long-press (0.45 s, with a haptic), pressed highlight. */
+    ACECLIENT_API TSharedRef<SWidget> Pressable(TSharedRef<SWidget> Content, TFunction<void()> OnTap,
+        TFunction<void()> OnLongPress = nullptr, float Radius = ControlRadius, bool bFilled = true);
+
+    enum class EButton : uint8 { Primary, Secondary, Plain, Destructive };
+    ACECLIENT_API TSharedRef<SWidget> Button(const FString& Label, TFunction<void()> OnTap,
+        EButton Style = EButton::Secondary, bool bEnabled = true, float Height = RowHeight);
+    /** Small rounded filter / tag button. */
+    ACECLIENT_API TSharedRef<SWidget> Chip(const FString& Label, bool bSelected, TFunction<void()> OnTap);
+    ACECLIENT_API TSharedRef<SWidget> Segmented(const TArray<FString>& Items, int32 Selected, TFunction<void(int32)> OnSelect);
+    /** iOS switch (70x42, gold when on) with a 60-unit touch area. */
+    ACECLIENT_API TSharedRef<SWidget> Switch(bool bOn, TFunction<void()> OnToggle, bool bEnabled = true);
+    /** Slider with a 38-unit thumb. */
+    ACECLIENT_API TSharedRef<SWidget> Slider(float Value, TFunction<void(float)> OnChanged);
+    /** 12345 -> "12k", 2500000 -> "2.5m". */
+    ACECLIENT_API FString Short(int64 Value);
+    /** iOS stepper: value label with - and + buttons (+ long-press for big steps). */
+    ACECLIENT_API TSharedRef<SWidget> Stepper(const FString& Value, TFunction<void()> OnMinus, TFunction<void()> OnPlus,
+        bool bCanMinus, bool bCanPlus, TFunction<void()> OnPlusLong = nullptr);
+
+    /** Grouped list row: icon, title, subtitle, trailing value, chevron. */
+    struct FRow
+    {
+        UTexture2D* Icon = nullptr;
+        UTexture2D* IconBackground = nullptr;  // DAT item underlay drawn behind Icon
+        FLinearColor IconEdge = FLinearColor::Transparent;
+        FLinearColor IconTint = FLinearColor::Transparent;  // Settings-style coloured tile behind Icon
+        FString Title, Subtitle, Trailing;
+        FLinearColor TrailingColor = FLinearColor::Transparent; // Transparent = secondary label
+        FLinearColor TitleColor = FLinearColor::Transparent;    // Transparent = label
+        bool bChevron = false;
+        bool bSelected = false;
+        TSharedPtr<SWidget> Accessory;   // replaces Trailing (e.g. a stepper or button)
+        TFunction<void()> OnTap;
+        TFunction<void()> OnLongPress;
+    };
+    ACECLIENT_API TSharedRef<SWidget> Row(const FRow& Row);
+    /** Inset grouped section: header, rounded group of rows with separators, footer. */
+    ACECLIENT_API TSharedRef<SWidget> Section(const FString& Header, const TArray<TSharedRef<SWidget>>& Rows, const FString& Footer = FString());
+
+    /** Square icon cell for item / spell grids (badge = stack size, ring = selected). */
+    ACECLIENT_API TSharedRef<SWidget> GridCell(UTexture2D* Background, UTexture2D* Icon, const FString& Badge,
+        bool bSelected, float Size, TFunction<void()> OnTap, TFunction<void()> OnLongPress = nullptr,
+        FLinearColor Edge = FLinearColor::Transparent);
+
+    /** Side-sheet chrome: left-edge handle (drag right to dismiss), large title, optional
+     *  subtitle, close button, scrolling body. SafeInsets keep content clear of the right
+     *  and bottom screen insets when the sheet runs to the screen edge. */
+    ACECLIENT_API TSharedRef<SWidget> Sheet(const FString& Title, const FString& Subtitle, TSharedRef<SWidget> Body,
+        TFunction<void()> OnClose, TSharedPtr<SWidget> HeaderAccessory = nullptr, bool bScroll = true, FMargin SafeInsets = FMargin(0),
+        const FString& BackLabel = FString(), TFunction<void()> OnBack = nullptr, int32 BodyMotion = 0,
+        TSharedPtr<class SScrollBox>* OutScroll = nullptr);
+
+    /** Frame for a side sheet that bleeds to the right, top and bottom edges. */
+    ACECLIENT_API TSharedRef<SWidget> SideSheet(TSharedRef<SWidget> Content, TSharedPtr<SWidget>* OutSlide = nullptr, bool bPresent = false);
+    /** Slides a sheet made by SideSheet back out to the right. */
+    ACECLIENT_API void DismissSideSheet(const TSharedPtr<SWidget>& Slide);
+
+    /** Context menu action list (shown in a modal popover by the HUD). */
+    struct FMenuAction { FString Label; FString Icon; bool bDestructive = false; TFunction<void()> Run; };
+    ACECLIENT_API TSharedRef<SWidget> MenuList(const FString& Title, const TArray<FMenuAction>& Actions);
+}

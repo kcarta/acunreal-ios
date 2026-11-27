@@ -582,6 +582,10 @@ public:
 	/** GameAction Use (0x36) — server approaches and activates (doors, etc.). */
 	void SendUseItem(int32 ObjectGuid);
 	bool IsCombatTarget(int32 Guid) const;
+	/** Credentials of the current or last connection (touch HUD reconnect after the app was in the background). */
+	const FACELoginCredentials& GetCredentials() const { return Creds; }
+	/** FPlatformTime of the last packet from the server. */
+	double GetLastServerPacketAt() const { return LastServerPacketAt; }
 
 	/** True while a Use / UseWithTarget is outstanding (cleared by UseDone 0x01C7). */
 	bool IsUseBusy() const { return bUseBusy || PendingEquipmentGuid != 0; }
@@ -1088,7 +1092,7 @@ private:
 	double LastServerDatagramAt = 0.0;
 	double LastReceivePortKeepaliveAt = 0.0;
 	// Mobile networks can expire the inbound UDP mapping after only 60 seconds.
-	double ReceivePortKeepaliveInterval = PLATFORM_ANDROID ? 20.0 : 110.0;
+	double ReceivePortKeepaliveInterval = (PLATFORM_ANDROID || PLATFORM_IOS) ? 20.0 : 110.0;
 	/** Retail ClientFlowQueue sends cmdNOP to port+1 every 220 half-second intervals. */
 	void MaintainReceivePort(double Now);
 #if WITH_DEV_AUTOMATION_TESTS

@@ -20,6 +20,8 @@ class ACECLIENT_API UACEVRMenu : public UUserWidget
 public:
     bool bTouchMode = false;
     TFunction<void()> TouchClose;
+    /** Touch HUD: compare the selected item with the item worn in the same slot. */
+    TFunction<void(int32)> TouchCompare;
     void InitializeMenu(UACEVRComponent* InRig, UACEClientSubsystem* InClient, UACEUIGameplayBinder* InBinder);
     void OpenPage(FName InPage);
     void RefreshIfDirty();

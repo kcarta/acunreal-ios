@@ -299,6 +299,8 @@ void UACEVRMenu::BuildInventory()
     if(bTouchMode)Body->AddSlot().AutoHeight()[Quantity];
     if(bTouchMode && Valid && ACEEquipmentRules::CanWieldInSlot(Item,ACEEquipMask::Shield))
         Body->AddSlot().AutoHeight().Padding(4)[Button(TEXT("Equip in left hand"),[this](){Client->SendGetAndWieldItem(Selected,ACEEquipMask::Shield);bDirty=true;})];
+    if(bTouchMode && Valid && TouchCompare && Item.ValidLocations && !Item.CurrentWieldedLocation)
+        Body->AddSlot().AutoHeight().Padding(4)[Button(TEXT("Compare with what I wear"),[this](){if(TouchCompare)TouchCompare(Selected);})];
     Body->AddSlot().AutoHeight().Padding(2)[SNew(SBox).HeightOverride(60)[Button(UseSource?TEXT("Choose receiving item / Cancel"):TEXT("Use selected on an item..."),[this](){UseSource=UseSource?0:Selected;Confirmation.Reset();bDirty=true;},Valid || UseSource!=0)]];
     if(bTouchMode && Valid)
     {

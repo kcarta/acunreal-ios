@@ -366,3 +366,6 @@ log4net.config
 /Unreal/Build/VR/TRACE-REVIEW-*.md
 /Unreal/Build/VR/*-PARITY-*.md
 /Unreal/Plugins/ACEClient/Docs/PERFORMANCE_REVIEW_*.md
+
+# macOS Finder metadata
+.DS_Store

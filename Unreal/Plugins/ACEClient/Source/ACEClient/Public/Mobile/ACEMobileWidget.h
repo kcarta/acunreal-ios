@@ -3,6 +3,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Mobile/ACEMobileSettings.h"
 #include "ACECharacterCreation.h"
+#include "ACETypes.h"
 #include "ACEMobileWidget.generated.h"
 
 class AACEPlayerController;
@@ -12,6 +13,7 @@ class SBox;
 class SEditableTextBox;
 class SVerticalBox;
 class SScrollBox;
+class SOverlay;
 class UACECaptureImage;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
@@ -48,6 +50,11 @@ public:
     bool IsWalkHeld() const;
     FVector2D Movement() const;
     float Turning() const;
+    /** Movement commands for this frame: joystick, auto-run lock and any legacy Turn/Walk controls. */
+    void MovementCommand(float& Forward, float& Strafe, float& Turn, bool& bRun) const;
+    /** Combat controls show when the character is in any combat mode. */
+    bool IsCombatMode() const;
+    bool IsAutoRunLocked() const { return bAutoRunLocked; }
     FVector2D ConsumeLook();
     void SurfaceResized(FVector2D Size);
     FReply TouchBegin(int32 Finger,FVector2D Point,FVector2D Absolute);
@@ -75,10 +82,180 @@ private:
     // Last fitted/committed layout, used to distinguish edits from temporary
     // relocation or hidden overflow on a different screen or around HUD panels.
     TArray<FACETouchControl> FittedLayout;
-    struct FFinger {FName Action;int32 Control=INDEX_NONE;FVector2D Start=FVector2D::ZeroVector,Point=FVector2D::ZeroVector;bool Moved=false;};
+    struct FFinger {FName Action;int32 Control=INDEX_NONE,Slot=INDEX_NONE;FVector2D Start=FVector2D::ZeroVector,Point=FVector2D::ZeroVector,Absolute=FVector2D::ZeroVector;double StartTime=0;bool Moved=false;uint8 LookAxis=0;}; // LookAxis: 0 undecided, 1 free, 2 sideways only, 3 up/down only
     TMap<int32,FFinger> Fingers;
     FVector2D LookDelta=FVector2D::ZeroVector;
+    // Floating joystick auto-run: hold the stick at its top rim for one second.
+    bool bAutoRunLocked=false;
+    double AutoRunHoldStart=0;
+    // Tap feedback, double tap (use object / reset camera) and chat line fade.
+    FVector2D TapRingPoint=FVector2D::ZeroVector,LastTapPoint=FVector2D::ZeroVector;
+    double TapRingTime=-100,LastTapTime=-100,LastChatTime=-100;
+    int32 MoveControlIndex() const;
+    TArray<FName> HeaderButtons() const;
+    void UpdateGestures();
+
+    // ---- Text: fading feed (top left), pull-down log, speech/tell cards ----
+    struct FFeedLine {FString Text;FLinearColor Color=FLinearColor::White;int32 Type=0;double Time=0;};
+    TArray<FFeedLine> Feed;
+    bool bLogOpen=false,bLogDirty=true;
+    int32 LogTab=0; // 0 all, 1 combat, 2 chat, 3 system
+    int32 UnreadTells=0;
+    TSharedPtr<SBox> LogHost;
+    TSharedPtr<SVerticalBox> LogLines;
+    TSharedPtr<SScrollBox> LogScroll;
+    TSharedPtr<SEditableTextBox> LogEntry;
+    FString LogDraft;
+    struct FCard {FString Sender,Text;FLinearColor Color=FLinearColor::White;double Until=0;};
+    TArray<FCard> Cards;
+    TSharedPtr<SBox> CardHost;
+    FString CardShown;
+    FVector2D LayoutShown=FVector2D::ZeroVector;
+    void SetLogOpen(bool Open);
+    void RebuildLog();
+    void RefreshLogLines();
+    void RefreshCards();
+    void SendLogEntry();
+    static int32 FeedGroup(int32 Type);
+    FString FormatChat(const FString& Text,const FString& Sender,int32 Type) const;
+    FSlateRect FeedRect() const;
+    float FeedWidth() const;
+    float JoystickTop() const;
+
+    // ---- Radar (top right) and target bar ----
+    mutable TArray<TPair<int32,FVector2D>> RadarBlips;
+    double RadarExpandedUntil=0;
+    FVector2D RadarCenter() const;
+    float RadarRadius() const;
+    FSlateRect TargetBarRect() const;
+    int32 RadarBlipAt(FVector2D Point) const;
+    FString UseLabel() const;
+    /** Mode filter plus per-mode rules (no attack height in magic mode). */
+    bool IsControlShown(const FACETouchControl& Control) const;
+
+    // ---- Combat (Phase 5) ----
+    int32 AttackPressMode=0; // combat mode when Attack was pressed; 0 = none
+    double AttackPressTime=0;
+    void AttackPress();
+    void AttackRelease();
+    /** Selects the nearest hostile creature when the selection is not a combat target. */
+    bool EnsureCombatTarget();
+    // Magic mode: a row of five spells from the active spell bar (bottom centre).
+    int32 SpellRowPage=0;
+    TArray<int32> SpellRow() const;
+    FSlateRect SpellRowRect(int32 Index) const;
+    int32 SpellRowAt(FVector2D Point) const;
+    void CastSpell(int32 SpellId);
+    UPROPERTY(Transient) TMap<int32,TObjectPtr<UTexture2D>> SpellIcons;
+    UTexture2D* SpellIcon(int32 SpellId);
+    // Buffs: Buff all / Refresh cast a spell bar in order with normal casting.
+    TArray<int32> BuffQueue;
+    int32 BuffTotal=0;
+    double NextBuffAt=0;
+    FDelegateHandle UseDoneHandle;
+    void StartBuffs(bool bOnlyExpiring);
+    void StopBuffs(const TCHAR* Reason);
+    void UpdateBuffs(bool bMoving);
+    /** Seconds left of the active enchantment in this spell's category; <0 = none, 1e9 = permanent. */
+    double BuffRemaining(int32 SpellId) const;
+    /** Up to six active buffs, soonest to expire first: spell id and seconds left. */
+    TArray<TPair<int32,double>> BuffStrip() const;
+    bool HasExpiringBuff() const;
+    // Low health: red screen edge and a Heal button that uses a healing kit.
+    bool IsLowHealth() const;
+    void UseHealingKit();
+    FSlateRect HealChipRect() const;
+    FSlateRect BuffChipRect() const;
+    // Loot: Take all moves the open container's items into the main pack, one at a time.
+    TArray<int32> LootQueue;
+    double NextLootAt=0;
+    void LocalLine(const FString& Text);
+
+    // ---- Reconnect after the app was in the background (Phase 8) ----
+    FACELoginCredentials ResumeCreds;
+    FString ResumeCharacter;
+    bool bResumeWanted=false;
+    int32 ResumeStage=0; // 0 idle, 1 check, 2 log in, 3 wait for characters, 4 entering world
+    int32 ResumeAttempts=0;
+    double ResumeAt=0,ForegroundAt=0;
+    FString ResumeStatus;
+    FDelegateHandle ForegroundHandle,BackgroundResumeHandle;
+    void OnEnterBackground();
+    void OnEnterForeground();
+    void UpdateResume();
+    void RetryResume(const TCHAR* Why);
+
+    // ---- Hotkeys (Phase 7): five slots, sets per activity ----
+    int32 AssignSlot=INDEX_NONE;
+    void RunHotkey(int32 Slot);
+    void AssignHotkey(int32 Slot,const FString& Binding);
+    FString HotkeyLabel(const FString& Binding) const;
+    void BuildAssignPage(TSharedRef<SVerticalBox> Body);
+
+    // ---- Chat phrases and command search (Phase 7) ----
+    bool bPhrasesOpen=false;
+    static bool LogTabMatches(int32 Tab,int32 Type);
+    FString SearchQuery;
+    TSharedPtr<SVerticalBox> SearchResults;
+    void BuildSearchPage(TSharedRef<SVerticalBox> Body);
+    void RefreshSearchResults();
+    void RunChatCommand(const FString& Command);
+
+    // ---- Item card compare (Phase 6) ----
+    int32 CompareItem=0;
+    TMap<int32,FACEAppraisalInfo> Appraisals;
+    UFUNCTION() void AppraisalReceived(const FACEAppraisalInfo& Info);
+    void BuildComparePage(TSharedRef<SVerticalBox> Body);
+
+    // ---- Mac preview harness (development builds only; see Build/iOS/preview_mac.sh) ----
+    int32 PreviewStage=0;
+    double PreviewAt=0;
+    void UpdatePreview();
+
+    // ---- Kit sheets (iOS-style pages; Private/Mobile/ACEMobileSheets.cpp) ----
+    int32 CharacterTab=0;         // Character sheet: 0 attributes, 1 vitals, 2 skills
+    bool bKitWide=false;          // set by BuildKitPage: wide sheet (inventory)
+    int32 InvPack=0,InvItem=0;    // inventory sheet: open pack (0 = main) and selected item
+    uint64 KitRefreshKey=0;       // rebuild kit sheets when inventory or XP changes
+    TSharedRef<SWidget> ItemCard(const FACEWorldObject& Item);
+    /** Builds a page with ACEMobileKit; null = the page still uses the older layout. */
+    TSharedPtr<SWidget> BuildKitPage(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+    UTexture2D* DatIcon(uint32 ResourceId) const;
+    /** Spellbook, Buffs, settings, Actions, Cheats, alerts (Private/Mobile/ACEMobileSheets2.cpp). */
+    TSharedPtr<SWidget> BuildKitPage2(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+    // Native iOS-style pages that replace the VR menu, one file per group
+    // (Private/Mobile/ACEMobilePages*.cpp). Each returns null (or 0) for pages it doesn't own.
+    TSharedPtr<SWidget> BuildPagesInspect(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);   // Inspect, Give
+    TSharedPtr<SWidget> BuildPagesTrade(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);     // Vendor, Trade, Salvage
+    TSharedPtr<SWidget> BuildPagesSocial(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);    // Fellowship, Allegiance
+    TSharedPtr<SWidget> BuildPagesSettings(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);  // Options, Touch settings, Hotbars, Rebind, Resize, Book, Search, Assign hotkey, Compare
+    /** Live data behind an open page: when the key changes, the page is rebuilt. */
+    uint64 RefreshKeyInspect(FName Page) const;
+    uint64 RefreshKeyTrade(FName Page) const;
+    uint64 RefreshKeySocial(FName Page) const;
+    uint64 RefreshKeySettings(FName Page) const;
+    /** Per-page UI state for the native pages (selection, tab, typed text, ...). */
+    TMap<FName,int32> PageInts;
+    TMap<FName,FString> PageText;
+    FString BookQuery;
+    int32 BookSchool=0,BookLevel=0,BookSpell=0;
+    TSharedPtr<SVerticalBox> BookResults;
+    void RefreshBookResults();
+    /** Logs memory every 10 s and trims DAT caches when iOS headroom gets low. */
+    void MonitorMemory();
+    double NextMemoryCheck=0,NextMemoryLog=0,LastMemoryTrim=-100;
     TSharedPtr<SBox> PanelHost;
+    TSharedPtr<SOverlay> RootFrame;   // full screen; the HUD inside it is padded by the safe area
+    // Navigation stack of the open sheet (Settings-style push / pop with a Back button).
+    TArray<FName> PanelStack;
+    int32 PendingSheetMotion=0;       // next BuildPanel: 2 present, 1 push, -1 pop, 0 none (a refresh)
+    TSharedPtr<SWidget> SheetSlide;   // the open side sheet, for the dismiss animation
+    TWeakPtr<SScrollBox> SheetScroll; // its scroll box, so live refreshes keep the position
+    FName SheetScrollPage;
+    double PanelCloseAt=0;            // when the dismiss animation ends
+    void Back();
+    /** Places a sheet: side sheet at the right edge (regular or wide), or a centred alert. */
+    void ShowSheet(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TFunction<void()> OnClose,TSharedPtr<SWidget> Accessory,bool bWide,bool bModal,bool bAlert,bool bScroll,bool bForm=false);
     TSharedPtr<SBox> PluginRailHost;
     TSharedPtr<SBox> HUDHost;
     TArray<FString> HUDPluginIds;
@@ -134,4 +311,13 @@ private:
     void SaveLayout();
     void Rebind(FName Action);
     FName HeaderAt(FVector2D Point) const;
+    // HUD geometry (logical units; 540 = safe-area height). Everything starts 24 units
+    // below the top edge so a swipe there doesn't pull down Notification Center.
+    static constexpr float HudTop=24.f,HeaderSize=52.f,HeaderPitch=62.f,TargetArrowWidth=48.f;
+    // Animations drawn by Paint: a new target slides in; the hotbar slides between pages.
+    mutable int32 AnimTargetGuid=0;
+    mutable double AnimTargetAt=-100;
+    float AnimTargetDir=1.f;
+    double HotkeyPagedAt=-100;
+    float HotkeyPageDir=1.f;
 };

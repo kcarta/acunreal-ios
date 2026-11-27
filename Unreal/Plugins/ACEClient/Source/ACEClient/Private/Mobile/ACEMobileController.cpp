@@ -1,4 +1,5 @@
 #include "ACEPlayerController.h"
+#include "ACERuntimeOptions.h"
 #include "Mobile/ACEMobileWidget.h"
 #include "Mobile/ACEMobileSettings.h"
 #include "ACEClientSubsystem.h"
@@ -56,18 +57,35 @@ void AACEPlayerController::MobileLook(FVector2D Delta)
     if(!IsMobileActive() || IsWorldTransitionActive() || !GetPawn())return;
     ApplyCameraOrbitDelta(GetPawn()->FindComponentByClass<USpringArmComponent>(),Delta.X,Delta.Y);
 }
-void AACEPlayerController::MobileSelectAt(FVector2D Absolute)
+void AACEPlayerController::MobileResetCamera()
 {
-    if(!Client || IsWorldTransitionActive() || !IsMobileActive())return;
+    if(!IsMobileActive() || IsWorldTransitionActive() || !GetPawn())return;
+    if(auto* Boom=GetPawn()->FindComponentByClass<USpringArmComponent>())ResetCameraToRetailDefaults(Boom);
+}
+void AACEPlayerController::MobileSetFieldOfView(float Degrees)
+{
+    ACERuntimeOptions::Set(TEXT("FieldOfViewDegrees"),FMath::Clamp(Degrees,60.f,120.f));
+    ApplyRetailCameraFov();
+}
+void AACEPlayerController::MobilePickupItem(int32 Guid)
+{
+    if(!Client || IsWorldTransitionActive() || !IsMobileActive() || !Guid)return;
+    SendInventoryPickup(Guid);
+}
+bool AACEPlayerController::MobileSelectAt(FVector2D Absolute)
+{
+    if(!Client || IsWorldTransitionActive() || !IsMobileActive())return false;
     const auto G=UWidgetLayoutLibrary::GetViewportWidgetGeometry(this);
-    const auto Size=G.GetLocalSize();if(Size.X<=0 || Size.Y<=0)return;
+    const auto Size=G.GetLocalSize();if(Size.X<=0 || Size.Y<=0)return false;
     int32 W=0,H=0;GetViewportSize(W,H);
     const auto Pixel=G.AbsoluteToLocal(Absolute)/Size*FVector2D(W,H);
     if(auto* Actor=PickWorldEntityAtScreenPosition(Pixel.X,Pixel.Y))
     {
         const int32 Guid=Actor->GetACEGuid();
         if(!DatGameplayBinder || !DatGameplayBinder->TryCompletePendingUseWithTarget(Guid))Client->SelectObject(Guid);
+        return true;
     }
+    return false;
 }
 void AACEPlayerController::MobileAction(FName Action,int32 Spell)
 {

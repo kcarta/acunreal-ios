@@ -48,6 +48,13 @@ public class ACEClient : ModuleRules
 			PublicFrameworks.Add("Security");
 			PublicFrameworks.Add("AppKit");
 		}
+		if (Target.Platform == UnrealTargetPlatform.IOS)
+		{
+			// The iOS SDK has no system(); Lua's own iOS switch stubs os.execute.
+			PrivateDefinitions.Add("LUA_USE_IOS");
+			// Saved logins keep passwords in the iOS Keychain (ACELoginKeychainMac.cpp).
+			PublicFrameworks.Add("Security");
+		}
 		if (Target.Platform == UnrealTargetPlatform.Android)
 		{
 			PrivateDependencyModuleNames.Add("Launch");
@@ -61,7 +68,12 @@ public class ACEClient : ModuleRules
         RuntimeDependencies.Add("$(EngineDir)/Content/Slate/Fonts/DroidSansMono.ttf", StagedFileType.UFS);
         RuntimeDependencies.Add("$(PluginDir)/Resources/Fonts/...", StagedFileType.UFS);
         RuntimeDependencies.Add("$(PluginDir)/Resources/Icons/...", StagedFileType.UFS);
-        RuntimeDependencies.Add("$(PluginDir)/ClientMods/...", StagedFileType.UFS);
-        RuntimeDependencies.Add("$(PluginDir)/Docs/Plugins/...", StagedFileType.NonUFS);
+        // iPhone version 1 leaves out the community plugins (Docs/iOS/DESIGN.md, "Scope").
+        // Without staged manifests, plugin discovery finds nothing bundled.
+        if (Target.Platform != UnrealTargetPlatform.IOS)
+        {
+            RuntimeDependencies.Add("$(PluginDir)/ClientMods/...", StagedFileType.UFS);
+            RuntimeDependencies.Add("$(PluginDir)/Docs/Plugins/...", StagedFileType.NonUFS);
+        }
 	}
 }

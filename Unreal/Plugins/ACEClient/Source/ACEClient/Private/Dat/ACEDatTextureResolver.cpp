@@ -1,4 +1,5 @@
 #include "Dat/ACEDatTextureResolver.h"
+#include "ACELowMemoryPlatform.h"
 #include "Dat/ACEDatCursor.h"
 #include "Dat/ACEDxtUtil.h"
 #include "Dat/ACEWorldTextureMipProvider.h"
@@ -15,7 +16,7 @@
 
 namespace
 {
-	TAutoConsoleVariable<int32> CVarRuntimeTextureMaxSize(TEXT("ace.Texture.MaxWorldSize"), PLATFORM_ANDROID ? 512 : 0,
+	TAutoConsoleVariable<int32> CVarRuntimeTextureMaxSize(TEXT("ace.Texture.MaxWorldSize"), ACE_LOW_MEMORY_PLATFORM ? 512 : 0,
 		TEXT("Maximum runtime DAT object texture dimension (0 = authored size). Landscape, UI and sky textures retain their authored resolution; restart to apply."));
 
 	template<typename KeyType>

@@ -209,8 +209,23 @@ void UACEVRMenu::RefreshIfDirty()
     else if(Page=="Give")
     {
         Body->AddSlot().AutoHeight()[Label(TEXT("Choose a recipient"),28)];
-        for(const auto& Target:Client->GetWorldObjects())if(Target.IsGiveOrCreatureTarget() && Target.Guid!=Client->GetPlayerGuid() && Target.IsSelectableWorldObject())
-            Body->AddSlot().AutoHeight().Padding(4)[Button(ACERetailObjectNames::Name(Target),[this,Id=Target.Guid]()
+        // Nearby recipients only (radar range), nearest first, the current target on top.
+        const FACEPosition Me=Client->GetPlayerPosition();
+        auto Global=[](const FACEPosition& P){const uint32 C=uint32(P.CellId);return FVector2D(((C>>24)&0xFF)*192.0+P.Location.X,((C>>16)&0xFF)*192.0+P.Location.Y);};
+        const FVector2D MeXY=Global(Me);const int32 Current=Client->GetSelectedObject().Guid;
+        TArray<TPair<double,FACEWorldObject>> Near;
+        for(const auto& Pair:Client->GetSession()->GetWorldObjects())
+        {
+            const auto& Target=Pair.Value;
+            if(!Target.IsGiveOrCreatureTarget() || Target.Guid==Client->GetPlayerGuid() || !Target.IsSelectableWorldObject() || !Target.Position.CellId)continue;
+            const double D=FVector2D::Distance(Global(Target.Position),MeXY);
+            if(D>40)continue;
+            Near.Add({Target.Guid==Current?-1.0:D,Target});
+        }
+        Near.Sort([](const auto& A,const auto& B){return A.Key<B.Key;});
+        if(Near.IsEmpty())Body->AddSlot().AutoHeight().Padding(4)[Label(TEXT("Nobody is close enough. Walk up to them first."))];
+        for(const auto& Entry:Near)
+            Body->AddSlot().AutoHeight().Padding(4)[Button(ACERetailObjectNames::Name(Entry.Value),[this,Id=Entry.Value.Guid]()
             {Client->SendGiveObjectRequest(Id,Selected,Binder->GetSelectedItemAmount(Selected));OpenPage("Inventory");})];
     }
     else if(Page=="Allegiance")BuildAllegiance();

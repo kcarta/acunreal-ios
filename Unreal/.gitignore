@@ -24,6 +24,13 @@ Saved/
 !/Build/Mac/Resources/
 /Build/Mac/Resources/*
 !/Build/Mac/Resources/ACUnreal.Unsandboxed.entitlements
+# iOS: keep the build script; UBT writes generated files here.
+/Build/iOS/*
+!/Build/iOS/build_ios.sh
+!/Build/iOS/install_dats.sh
+!/Build/iOS/preview_mac.sh
+!/Build/iOS/signing-template.ini
+!/Build/iOS/Resources/
 
 # Local
 *.log
@@ -48,3 +55,6 @@ Saved/
 /Validation/
 /Captures/
 /Testing/
+
+# Local iPhone signing (team id, bundle prefix): see Build/iOS/signing-template.ini
+/Config/IOS/GeneratedIOSEngine.ini

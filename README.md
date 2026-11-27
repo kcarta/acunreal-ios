@@ -1,5 +1,14 @@
 # ACEmulator Core Server
 
+> **iPhone port (experimental, unmaintained).** This fork adds an iPhone build of
+> AC:Unreal with a native iOS-style touch interface (branch `ios-port`). It was a
+> personal experiment and is shared as is: no support, no releases, no planned updates,
+> and issues are turned off. To build it you need a Mac, Unreal Engine 5.8, your own
+> Apple developer account and your own Asheron's Call DAT files (none are included).
+> Start with [`Unreal/Docs/IOS_PORT_REVIEW.md`](Unreal/Docs/IOS_PORT_REVIEW.md) and
+> [`Unreal/Build/iOS/signing-template.ini`](Unreal/Build/iOS/signing-template.ini).
+> Feel free to fork it and carry it on. Licence: AGPL-3.0, like the rest of ACE.
+
 This repository also contains **[AC:Unreal](Unreal/README.md)** (desktop) and
 **[AC:VR](Quest/README.md)** (PC VR / native Quest), with shared Asheron's Call client code.
 

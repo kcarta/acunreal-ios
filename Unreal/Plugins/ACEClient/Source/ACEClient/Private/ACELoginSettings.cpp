@@ -20,7 +20,7 @@
 #include <unistd.h>
 #include <errno.h>
 #endif
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_IOS
 #include "ACELoginKeychain.h"
 #include "HAL/PlatformProcess.h"
 #endif
@@ -49,12 +49,17 @@ namespace ACELoginSettings
 		return Valid;
 	}
 #endif
-#if PLATFORM_MAC
-	// Passwords never go into the JSON file on Mac. They are kept together in one
+#if PLATFORM_MAC || PLATFORM_IOS
+	// Passwords never go into the JSON file on Mac or iOS. They are kept together in one
 	// Keychain item per settings file (one access prompt after an app re-sign).
 	static FString KeychainKey(const FString& Path)
 	{
+#if PLATFORM_IOS
+		// The app's container path changes with every install; the relative path does not.
+		return TEXT("logins:") + Path;
+#else
 		return TEXT("logins:") + FPaths::ConvertRelativePathToFull(Path);
+#endif
 	}
 
 	// Last value read from or written to each Keychain item this session. Every Keychain
@@ -129,7 +134,7 @@ namespace ACELoginSettings
 		Json->SetStringField(TEXT("port"), Settings.Port);
 		Json->SetStringField(TEXT("account"), Settings.Account);
 		// Mac keeps passwords in the Keychain; Linux saves them only when opted in.
-		const bool SavePasswords = PLATFORM_MAC ? false : (!PLATFORM_LINUX || Settings.bSavePasswordsLocally);
+		const bool SavePasswords = (PLATFORM_MAC || PLATFORM_IOS) ? false : (!PLATFORM_LINUX || Settings.bSavePasswordsLocally);
 		Json->SetBoolField(TEXT("savePasswordsLocally"), Settings.bSavePasswordsLocally);
 		Json->SetStringField(TEXT("password"), SavePasswords ? Settings.Password : FString());
 		if (Settings.bProfileFormat)
@@ -177,7 +182,7 @@ namespace ACELoginSettings
 		LocalFree(Protected.pbData);
 #elif PLATFORM_ANDROID
 		if (!AndroidCrypt(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length(), true, Bytes)) return false;
-#elif (PLATFORM_LINUX || PLATFORM_MAC)
+#elif (PLATFORM_LINUX || PLATFORM_MAC || PLATFORM_IOS)
         // Linux password persistence is opt-in; Mac stores passwords in the Keychain
         // (see SaveKeychainPasswords). The local file is owner-readable only.
         Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
@@ -206,7 +211,7 @@ namespace ACELoginSettings
 #endif
         Saved = Saved && IFileManager::Get().Move(*Path, *TemporaryPath, true, false);
 		if (!Saved) IFileManager::Get().Delete(*TemporaryPath, false, true);
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_IOS
 		Saved = Saved && SaveKeychainPasswords(Settings, Path);
 #endif
 		return Saved;
@@ -239,7 +244,7 @@ namespace ACELoginSettings
 			Text = FString(Utf8.Length(), Utf8.Get());
 		}
 		FMemory::Memzero(Plain.GetData(), Plain.Num());
-#elif (PLATFORM_LINUX || PLATFORM_MAC)
+#elif (PLATFORM_LINUX || PLATFORM_MAC || PLATFORM_IOS)
         if (Bytes.Num() > 524288) return false;
         const FUTF8ToTCHAR Utf8(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
         Text = FString(Utf8.Length(), Utf8.Get());
@@ -254,7 +259,7 @@ namespace ACELoginSettings
 			|| !Json->TryGetStringField(TEXT("port"), Loaded.Port)
 			|| !Json->TryGetStringField(TEXT("account"), Loaded.Account)
 			|| !Json->TryGetStringField(TEXT("password"), Loaded.Password)) return false;
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_IOS
         Loaded.Password.Reset();
 #elif PLATFORM_LINUX
         if (!Loaded.bSavePasswordsLocally) Loaded.Password.Reset();
@@ -300,7 +305,7 @@ namespace ACELoginSettings
 				double LastUsed = 0;
 				if ((*J)->TryGetNumberField(TEXT("lastUsed"), LastUsed) && FMath::IsFinite(LastUsed) && LastUsed > 0 && LastUsed < 4102444800.0)
 					A.LastUsed = int64(LastUsed);
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_IOS
                 A.Password.Reset();
 #elif PLATFORM_LINUX
                 if (!Loaded.bSavePasswordsLocally) A.Password.Reset();
@@ -320,7 +325,7 @@ namespace ACELoginSettings
 			if (!Loaded.Accounts.ContainsByPredicate([&](const auto& A) { return A.Id == Loaded.SelectedAccountId; }))
 				Loaded.SelectedAccountId.Reset();
 		}
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_IOS
 		LoadKeychainPasswords(Loaded, Path);
 #endif
 		Settings = MoveTemp(Loaded);

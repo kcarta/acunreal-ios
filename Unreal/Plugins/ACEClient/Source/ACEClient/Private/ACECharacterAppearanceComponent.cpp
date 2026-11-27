@@ -1,4 +1,5 @@
 #include "ACECharacterAppearanceComponent.h"
+#include "ACELowMemoryPlatform.h"
 #include "ACEAttackMotion.h"
 #include "ACEProfiling.h"
 #include "ACELoadingScreenActor.h"
@@ -24,7 +25,7 @@ static TAutoConsoleVariable<int32> CVarACEReusePoseBuffers(TEXT("ace.Animation.R
 	TEXT("Reuse per-actor pose storage across animation ticks without changing sampling or hooks."));
 
 static TAutoConsoleVariable<int32> CVarACECachedActorDraws(
-	TEXT("ace.Render.CachedActorDraws"), PLATFORM_ANDROID ? 0 : 1,
+	TEXT("ace.Render.CachedActorDraws"), ACE_LOW_MEMORY_PLATFORM ? 0 : 1,
 	TEXT("Reuse rigid actor draw commands. PC default on; Android opt-in pending native frame timings. Live changes refresh existing actors."),
 	FConsoleVariableDelegate::CreateLambda([](IConsoleVariable* Variable)
 	{

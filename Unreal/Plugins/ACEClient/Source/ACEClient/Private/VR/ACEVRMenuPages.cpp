@@ -224,7 +224,9 @@ void UACEVRMenu::BuildVendor()
         Body->AddSlot().AutoHeight().Padding(4)[PageText(TEXT("Your inventory"),28)];
         Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)
             +SHorizontalBox::Slot().FillWidth(1)[PackGrid(Pack?Pack:Client->GetPlayerGuid())]
-            +SHorizontalBox::Slot().AutoWidth().Padding(8,0)[PackIcons()]];
+            +SHorizontalBox::Slot().AutoWidth().Padding(8,0)[bTouchMode
+                ?StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(100).HeightOverride(210)[SNew(SScrollBox)+SScrollBox::Slot()[PackIcons()]])
+                :PackIcons()]];
     }
     else
     {

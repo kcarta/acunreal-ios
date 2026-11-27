@@ -445,6 +445,32 @@ bool FACESession::CreateSockets()
 		.BoundToPort(0)
 		.Build();
 
+#if PLATFORM_IOS
+	// UE's iOS socket subsystem builds dual-stack IPv6 sockets, and FSocketBSD
+	// refuses to send to an IPv4 address from one ("Destination protocol of 'IPv4'
+	// does not match protocol: 'IPv6'"). Use the IPv4-mapped IPv6 form of the
+	// server address (::ffff:a.b.c.d). Replies then arrive as the same mapped
+	// address, so the S2C sender check below still matches.
+	if (SocketC2S && ServerC2SAddr.IsValid() && ServerC2SAddr->GetProtocolType() != SocketC2S->GetProtocol())
+	{
+		const FAddressInfoResult Mapped = Sockets->GetAddressInfo(
+			*ServerC2SAddr->ToString(false), nullptr, EAddressInfoFlags::AllResultsWithMapping,
+			SocketC2S->GetProtocol(), SOCKTYPE_Datagram);
+		if (Mapped.Results.Num() > 0)
+		{
+			ServerC2SAddr = Mapped.Results[0].Address->Clone();
+			ServerC2SAddr->SetPort(Creds.Port);
+			ServerS2CAddr = ServerC2SAddr->Clone();
+			ServerS2CAddr->SetPort(Creds.Port + 1);
+			Log(FString::Printf(TEXT("Server address mapped for this device's IPv6 sockets: %s"), *ServerC2SAddr->ToString(true)));
+		}
+		else
+		{
+			Log(TEXT("Could not map the server address to this device's socket type"));
+		}
+	}
+#endif
+
 	return SocketC2S != nullptr && SocketS2C != nullptr;
 }
 

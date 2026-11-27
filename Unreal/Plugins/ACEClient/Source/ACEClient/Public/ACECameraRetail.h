@@ -66,7 +66,14 @@ namespace ACECameraRetail
 	inline float HorizontalFovDegrees(float AspectWH, float GameFovDegrees = 90.f)
 	{
 		const float Aspect = FMath::Max(AspectWH, 0.2f);
+#if PLATFORM_IOS
+		// Retail narrows the vertical view as the window widens. On a 19.5:9 phone that
+		// leaves ~43 degrees and the scene feels zoomed in, looking at the ground. iPhone
+		// keeps the 16:9 vertical view and spends the extra width on a wider sweep.
+		const float Denom = FMath::Max(FMath::Min(Aspect, 16.f / 9.f) - 0.1f, 0.2f);
+#else
 		const float Denom = FMath::Max(Aspect - 0.1f, 0.2f);
+#endif
 		// Apply the preference before converting retail's vertical projection
 		// to Unreal's horizontal FOV. Scaling the result changes the lens curve.
 		const float VRad = FMath::DegreesToRadians(FMath::Clamp(GameFovDegrees / Denom, 1.f, 179.f));

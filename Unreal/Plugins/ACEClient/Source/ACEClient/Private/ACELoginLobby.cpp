@@ -1061,7 +1061,7 @@ void UACELoginWidget::EnsureDefaultLayout()
 		Buttons(L,{{TEXT("Save Location"),TEXT("savedat")},{TEXT("Use Default"),TEXT("defaultdat")}});
 #else
 		Buttons(L,{{TEXT("Save Location"),TEXT("savedat")},{TEXT("Use App DAT Folder"),TEXT("defaultdat")}});
-		AddLine(L,Text(PLATFORM_LINUX ? TEXT("Enter an absolute Linux folder path. DAT filenames are case sensitive.") : PLATFORM_MAC ? TEXT("Enter an absolute folder path, for example /Users/you/Games/Asheron's Call.") : TEXT("On Quest, the folder must be accessible to this app. The installer uses the app's DAT folder."),BodyFont(13.5f),Hex(0x8f8366),true),14);
+		AddLine(L,Text(PLATFORM_LINUX ? TEXT("Enter an absolute Linux folder path. DAT filenames are case sensitive.") : PLATFORM_MAC ? TEXT("Enter an absolute folder path, for example /Users/you/Games/Asheron's Call.") : PLATFORM_IOS ? TEXT("On iPhone, use the app DAT folder. Copy the files from your Mac with Unreal/Build/iOS/install_dats.sh.") : TEXT("On Quest, the folder must be accessible to this app. The installer uses the app's DAT folder."),BodyFont(13.5f),Hex(0x8f8366),true),14);
 #endif
 		AddLine(L,Text(TEXT("Changing an already-loaded installation takes effect after restarting. No game files are moved or copied."),BodyFont(13.5f),Hex(0x8f8366),true),0);
 		UVerticalBox* Check; AddH(Cols,SidePanel(TEXT("Installation check"),Check,430.f),FMargin(0),false,VAlign_Top);
@@ -1274,7 +1274,7 @@ void UACELoginWidget::NativeConstruct()
 		SetStatus(FString());
 		ValidateGameFiles();
 	}
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_IOS
 	Profile.bAutoUpdate=false;
 #endif
 	AutoUpdateCheckBox->SetIsChecked(Profile.bAutoUpdate);
@@ -1701,7 +1701,7 @@ void UACELoginWidget::RefreshUpdateControls()
 	UpdatePageTarget=State==EACEUpdateState::Ready || State==EACEUpdateState::InstallNotice || State==EACEUpdateState::Installing?1.f:Updater->Progress();
 	CheckUpdateButton->SetIsEnabled(!Busy && State!=EACEUpdateState::Checking);
 	DownloadUpdateButton->SetVisibility(Available && !Busy && State!=EACEUpdateState::Ready?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
-	InstallUpdateButton->SetVisibility(!PLATFORM_MAC && State==EACEUpdateState::Ready?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+	InstallUpdateButton->SetVisibility(!PLATFORM_MAC && !PLATFORM_IOS && State==EACEUpdateState::Ready?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
 	CancelUpdateButton->SetVisibility(State==EACEUpdateState::Downloading || State==EACEUpdateState::Verifying || State==EACEUpdateState::InstallNotice?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
 	AutoUpdateCheckBox->SetIsEnabled(State!=EACEUpdateState::Installing);
 }
@@ -2153,6 +2153,8 @@ bool UACELoginWidget::ValidateGameFiles()
 		*FString::Join(Missing,TEXT(", ")),Dir.IsEmpty()?TEXT("No folder selected"):*Dir);
 #if PLATFORM_ANDROID
 	Message+=UACEMobileSettings::IsEnabled()?TEXT("Install the game data with Mobile/Install-Android.ps1 from your computer, then reopen the app. Your phone and Quest installations are separate."):TEXT("Close the game, connect your Quest to your computer, and run Repair-Quest.cmd from the extracted Quest installer to install the DAT files. Then reopen the game.");
+#elif PLATFORM_IOS
+	Message+=TEXT("Copy the DAT files from your Mac with Unreal/Build/iOS/install_dats.sh (phone connected by cable), then reopen the app.");
 #else
 	Message+=TEXT("Select the folder containing your Asheron's Call DAT files below, then click Save location and return to Play. If you have not installed the game data yet, install it first.");
 #endif
@@ -2318,7 +2320,7 @@ void UACELoginWidget::RunAction(const FString& Action, const FString& Value)
 	else if (Action==TEXT("files")) { Pages->SetActiveWidgetIndex(3); UpdateDatStatus(); }
 	else if (Action==TEXT("defaultdat"))
 	{
-#if PLATFORM_ANDROID || PLATFORM_LINUX || PLATFORM_MAC
+#if PLATFORM_ANDROID || PLATFORM_LINUX || PLATFORM_MAC || PLATFORM_IOS
 		DatBox->SetText(FText::FromString(FPaths::ProjectSavedDir()/TEXT("DAT")));
 #else
 		DatBox->SetText(FText::FromString(TEXT("C:/Turbine/Asheron's Call")));

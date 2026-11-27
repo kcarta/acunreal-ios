@@ -1145,8 +1145,7 @@ void AACEPlayerController::PlayerTick(float DeltaTime)
 	UpdateKeyboardAutoRun(F, ACEInputBindings::Down(this, EKeys::NumLock));
     if(bMobile && MobileWidget)
     {
-        const auto Stick=MobileWidget->Movement();F=-Stick.Y;R=Stick.X;T=MobileWidget->Turning();
-        bRunning=!MobileWidget->IsWalkHeld();bAutoRun=false;
+        MobileWidget->MovementCommand(F,R,T,bRunning);bAutoRun=false;
         MobileLook(MobileWidget->ConsumeLook());
     }
 
@@ -4077,10 +4076,12 @@ void AACEPlayerController::ResetCameraToRetailDefaults(USpringArmComponent* Boom
 	Boom->bEnableCameraLag = true;
 	Boom->bEnableCameraRotationLag = true;
 	Boom->SocketOffset = FVector::ZeroVector;
+	// Touch HUD: a more level default view, so the horizon sits mid-screen on a
+	// wide landscape phone instead of the view looking at the ground.
 	ApplyCameraOffset(Boom,
 		ACECameraRetail::DefaultOffsetYAc,
 		ACECameraRetail::DefaultOffsetZAc,
-		ACECameraRetail::DefaultPitchDegrees(),
+		ACECameraRetail::DefaultPitchDegrees() + (IsMobileActive() ? 9.f : 0.f),
 		false);
 	if (APawn* P = GetPawn())
 	{

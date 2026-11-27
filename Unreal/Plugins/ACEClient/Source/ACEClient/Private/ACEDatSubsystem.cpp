@@ -1,4 +1,5 @@
 #include "ACEDatSubsystem.h"
+#include "ACELowMemoryPlatform.h"
 #include "ACEProfiling.h"
 #include "ACESpellFormula.h"
 #include "ACEClientSubsystem.h"
@@ -1115,7 +1116,7 @@ void UACEDatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	DisplayView = CreateACEDisplayView(GetGameInstance());
 	PrepareRuntimeMaterials();
-#if PLATFORM_ANDROID || PLATFORM_LINUX
+#if PLATFORM_ANDROID || PLATFORM_LINUX || PLATFORM_IOS
     // DAT files are supplied separately in the app's writable saved-data folder.
 	DatDirectory = FPaths::ProjectSavedDir() / TEXT("DAT");
     UE_LOG(LogTemp, Log, TEXT("AC DAT directory: %s"), *DatDirectory);
@@ -1182,7 +1183,7 @@ FString UACEDatSubsystem::DescribeResourceUsage() const
 void UACEDatSubsystem::TrimMemoryCaches()
 {
 	ACE_PROFILE_SCOPE(DatMaintenance);
-#if PLATFORM_ANDROID
+#if ACE_LOW_MEMORY_PLATFORM
 	TrimTextureResolverCaches(512, 256, 192ll << 20);
 	TrimSetupMeshCache(512);
 	TrimSetupStaticMeshCache(256);
@@ -4656,7 +4657,11 @@ TSharedPtr<const FACEBuiltSetupMesh> UACEDatSubsystem::GetOrBuildSetupAppearance
  if (!Builder->BuildSetupWithAppearance(SetupId,Appearance,WorldScale,Built,PlacementId,bDistanceLevels)) return nullptr;
  auto Mesh=MakeShared<FACEBuiltSetupMesh>(MoveTemp(Built));
  const SIZE_T Bytes=AppearanceMeshBytes(*Mesh,Appearance)+sizeof(FAppearanceMeshEntry);
- constexpr SIZE_T Budget=PLATFORM_ANDROID ? 8*1024*1024 : 32*1024*1024;
+#if ACE_LOW_MEMORY_PLATFORM
+ constexpr SIZE_T Budget=8*1024*1024;
+#else
+ constexpr SIZE_T Budget=32*1024*1024;
+#endif
  // Unusually large custom models still render; they simply bypass retention.
  if (Bytes>Budget) return Mesh;
  while (AppearanceMeshCache.Num()>=128 || AppearanceMeshCacheBytes+Bytes>Budget)

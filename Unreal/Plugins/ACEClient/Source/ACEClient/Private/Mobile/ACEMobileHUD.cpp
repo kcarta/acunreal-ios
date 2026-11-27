@@ -1,4 +1,5 @@
 #include "Mobile/ACEMobileWidget.h"
+#include "Widgets/SNullWidget.h"
 #include "ACEClientSubsystem.h"
 #include "ACEPlayerController.h"
 #include "UI/ACEUIGameplayBinder.h"
@@ -102,6 +103,7 @@ TSharedRef<SWidget> UACEMobileWidget::MakePinnedChat()
 void UACEMobileWidget::RefreshHUDPanels()
 {
     if(!HUDHost || !Settings || !Client || Client->GetSessionState()!=EACESessionState::InWorld)return;
+    if(ACEMobile::PluginsHidden() && !Settings->bPinnedChat){if(!HUDSignature.Equals(TEXT("hidden"))){HUDSignature=TEXT("hidden");HUDPluginIds.Reset();HUDHost->SetContent(SNullWidget::NullWidget);}return;}
     auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>();if(!Host)return;
     TArray<FString> Ids;
     float LargestControl=168;

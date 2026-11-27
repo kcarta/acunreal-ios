@@ -93,7 +93,13 @@ public:
     bool IsMobileActive() const;
     void UpdateMobileInterface();
     void MobileLook(FVector2D Delta);
-    void MobileSelectAt(FVector2D Absolute);
+    /** Selects the object under a screen point. Returns true when an object was hit. */
+    bool MobileSelectAt(FVector2D Absolute);
+    void MobileResetCamera();
+    /** Touch HUD Video page: saves and applies the field of view right away. */
+    void MobileSetFieldOfView(float Degrees);
+    /** Touch "Take all": picks up one item from an open container into the main pack. */
+    void MobilePickupItem(int32 Guid);
     void MobileAction(FName Action, int32 Spell = 0);
     void CancelMobileMovement();
     UPROPERTY(Transient) TObjectPtr<class UACEMobileWidget> MobileWidget;

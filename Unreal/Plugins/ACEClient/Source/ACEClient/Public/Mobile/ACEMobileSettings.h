@@ -12,6 +12,18 @@ struct FACETouchControl
     UPROPERTY(Config) FVector2D Position = FVector2D(.5,.5);
     UPROPERTY(Config) float Size = 64;
     UPROPERTY(Config) bool bVisible = true;
+    /** 0 = always, 1 = explore (peace) only, 2 = combat only. */
+    UPROPERTY(Config) uint8 Mode = 0;
+};
+
+/** Five hotkey slots per set. A slot is "Action:<name>", "Spell:<id>", "Item:<guid>",
+ *  "Panel:<page>" or "Cmd:<chat command>"; empty = unassigned. */
+USTRUCT()
+struct FACEHotkeySet
+{
+    GENERATED_BODY()
+    UPROPERTY(Config) FString Name;
+    UPROPERTY(Config) TArray<FString> Slots;
 };
 
 /** Phone configuration is deliberately separate from desktop and Quest settings. */
@@ -28,15 +40,35 @@ public:
     UPROPERTY(Config) bool bPinnedChat = false;
     UPROPERTY(Config) TArray<FString> HiddenHUDPlugins;
     UPROPERTY(Config) TArray<FString> ExtraHUDPlugins;
+    /** Saved layouts older than this are replaced by the current default layout. */
+    UPROPERTY(Config) int32 LayoutVersion = 0;
+    /** Last character entered on this phone, for "Continue as ..." on the character list. */
+    UPROPERTY(Config) FString LastCharacter;
+    UPROPERTY(Config) TArray<FACEHotkeySet> HotkeySets;
+    UPROPERTY(Config) int32 ActiveHotkeySet = 0;
+    /** Saved one-tap chat phrases (text log, Phrases). */
+    UPROPERTY(Config) TArray<FString> Phrases;
+    static constexpr int32 HotkeyCount = 5;
+    FACEHotkeySet& ActiveHotkeys();
+    static constexpr int32 CurrentLayoutVersion = 7;
     void ResetLayout();
     void Sanitize();
     static bool IsEnabled();
     static void ApplyTextureBudget();
+    /** iPhone: lowers saved texture/shadow quality that would exceed the app memory limit. */
+    static void ApplyMemorySafeQuality();
 };
 
 namespace ACEMobile
 {
     ACECLIENT_API int32 TexturePoolMB(uint64 PhysicalBytes);
+    /** Highest texture detail this device can hold. DAT world textures are uncompressed
+     *  BGRA8; detail 2+ keeps full-size mips, about 4x detail 1. On iPhone the app is
+     *  stopped at about 3.3 GB, and Holtburg at detail 3 exceeded that (2026-11-23). */
+    ACECLIENT_API int32 MaxTextureQuality();
+    ACECLIENT_API int32 MaxShadowQuality();
+    /** No community plugins in the touch HUD: always on iPhone; -ACEPreviewIOS in the Mac preview. */
+    ACECLIENT_API bool PluginsHidden();
     struct FButtonContent
     {
         FSlateRect Icon,Label;
@@ -56,6 +88,16 @@ namespace ACEMobile
     ACECLIENT_API void FitLayout(TArray<FACETouchControl>& Controls, FVector2D Size, float Top=100);
     ACECLIENT_API FVector2D StickVector(FVector2D Delta, float Radius);
     ACECLIENT_API FVector2D MovementAxes(FVector2D Delta, float Radius);
+    /** Floating joystick: up/down = forward/back, left/right = turn, in 8 sectors.
+     *  The inner ring walks, the outer ring runs. Returns false inside the dead zone. */
+    ACECLIENT_API bool JoystickMovement(FVector2D Delta, float Radius, float& Forward, float& Turn, bool& bRun);
+    /** True when the stick is pushed straight up to its rim (auto-run gesture). */
+    ACECLIENT_API bool JoystickAtTopRim(FVector2D Delta, float Radius);
+    ACECLIENT_API bool ShowsInMode(const FACETouchControl& Control, bool bCombat);
+    /** Bottom edge reserved below the controls (logical units). */
+    constexpr float BottomMargin = 16.f;
+    /** Left edge kept free of controls. The Android plugin rail needed 76; iPhone has no rail. */
+    constexpr float LeftMargin = 16.f;
     ACECLIENT_API int32 WheelIndex(FVector2D Delta, int32 Count, float Inner=55, float Outer=230);
     ACECLIENT_API const TArray<FName>& Actions();
     ACECLIENT_API FString ActionLabel(FName Action);
