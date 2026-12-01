@@ -13,6 +13,7 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Input/SSlider.h"
+#include "Widgets/Input/SEditableTextBox.h"
 
 namespace ACEMobileKit
 {
@@ -485,7 +486,7 @@ TSharedRef<SWidget> Sheet(const FString& Title,const FString& Subtitle,TSharedRe
     auto Done=SNew(SKitPressable).Radius(10).Filled(false).HitPad(FMargin(0,8))
         [SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(10,0,0,0))[NavText(TEXT("Done"),true)]];
     Done->OnTap=OnClose;
-    Nav->AddSlot().AutoWidth()[Done];
+    if(OnClose)Nav->AddSlot().AutoWidth()[Done]; // no Done on root screens (the launcher)
     auto Titles=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Text(Title,Font::LargeTitle(),Color::Label())];
     if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight().Padding(0,2,0,0)[Text(Subtitle,Font::Subhead(),Color::Secondary())];
     TSharedRef<SWidget> Content=Body;
@@ -523,6 +524,17 @@ TSharedRef<SWidget> SideSheet(TSharedRef<SWidget> Content,TSharedPtr<SWidget>* O
 void DismissSideSheet(const TSharedPtr<SWidget>& Slide)
 {
     if(Slide)StaticCastSharedPtr<SKitSlide>(Slide)->Play(0,1.f,.22f,false);
+}
+TSharedRef<SWidget> TextField(const FString& Value,const FString& Hint,TFunction<void(const FString&)> OnChanged,TFunction<void()> OnCommit,bool bSecret,float Height)
+{
+    static FEditableTextBoxStyle Style=[](){FEditableTextBoxStyle S=FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
+        const FSlateBrush None=*FCoreStyle::Get().GetBrush("NoBrush");S.SetBackgroundImageNormal(None).SetBackgroundImageHovered(None).SetBackgroundImageFocused(None).SetBackgroundImageReadOnly(None);
+        S.SetForegroundColor(FSlateColor(FLinearColor::White));S.SetFocusedForegroundColor(FSlateColor(FLinearColor::White));return S;}();
+    return Material(SNew(SBox).HeightOverride(Height).VAlign(VAlign_Center)[SNew(SEditableTextBox).Style(&Style).Font(Font::Body()).Text(FText::FromString(Value))
+        .ForegroundColor(Color::Label()).IsPassword(bSecret).SelectAllTextWhenFocused(false).HintText(FText::FromString(Hint))
+        .OnTextChanged_Lambda([OnChanged](const FText& T){if(OnChanged)OnChanged(T.ToString());})
+        .OnTextCommitted_Lambda([OnCommit](const FText&,ETextCommit::Type Type){if(OnCommit && Type==ETextCommit::OnEnter)OnCommit();})],
+        ControlRadius,FMargin(12,0),false,Color::Fill());
 }
 TSharedRef<SWidget> ToolButton(const FString& Glyph,const FString& Help,TFunction<void()> OnClick,float Size,bool bSelected)
 {

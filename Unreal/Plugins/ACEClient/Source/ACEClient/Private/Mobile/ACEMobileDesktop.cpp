@@ -440,6 +440,8 @@ bool UACEMobileWidget::DesktopKey(const FInputChord& Chord)
         return false; // closes the window or opens the game menu (AACEPlayerController::InputKey)
     }
     if(Typing)return false;
+    // Launcher: Return plays (the default button, as in a Mac dialog).
+    if((Key==EKeys::Enter || Key==ACEInputBindings::NumpadEnterKey()) && Panel=="Launcher" && !Chord.bCmd && !Chord.bCtrl){LauncherPlay();return true;}
     const bool InWorld=Client->GetSessionState()==EACESessionState::InWorld;
     static const TSet<FName> Modal={"Characters","Confirmation","Create character","Confirm logout"};
     if(Chord.bCmd && !Chord.bCtrl && !Chord.bAlt)

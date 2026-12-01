@@ -95,7 +95,7 @@ There are no automated tests for the touch UI. Every change was compiled for bot
 
 ## Limits and follow-up work
 
-- **Not yet native:** Create character and the login lobby still use the older layouts.
+- **Native since 2026-12-01 (branch `mac-ui`):** character creation and the launcher (accounts, worlds, game files) are kit screens shared with the Mac interface. See `Docs/macOS/DESIGN.md`, "Launcher and character creation".
 - **Unexercised pages:** Vendor, Trade and Salvage have not met a live merchant, trade partner or salvage tool. They sell and trade whole stacks only (no splits).
 - **Not implemented:** a full-screen map (the desktop map is a community plugin), nameable buff tabs, and fellowship health bars on the screen edge.
 - **Cheats:** these are rows, not switches, because the client cannot know server-side god-mode state.

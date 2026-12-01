@@ -115,6 +115,34 @@ Retail AC's keymap stays in charge and stays remappable (Options → Keyboard): 
 
 The bundled fonts have no ⌘ ⌥ ⌃ glyphs, so labels spell them out: Cmd-W, Ctrl-Cmd-S, Option-1.
 
+## Launcher and character creation
+
+Both are shared by the iPhone and the Mac interface (kit pages over the retail launcher art); the old screens were the retail-styled desktop lobby and a stopgap button list.
+
+- **Launcher** (`Private/Mobile/ACEMobileLauncher.cpp`):
+  - Layout: the retail launcher painting (tinted per world) and crest on the left, with one card on the right.
+  - Play page: the Account list (check on the current one; long-press or right-click edits), the World row, a gold Play button (Return on the Mac), the lobby's status line, then Game files, Updates, Plugins and Quit (Updates, Plugins and Quit on desktop only).
+  - Pushed pages, with ‹ back: Account (username, password, alias; Keychain note), Worlds (saved worlds), World (name, address, port, ACE or GDLE, links), Public worlds (the community directory, searchable), Game files (DAT status; folder on desktop, install instructions on iPhone), Updates.
+  - Character select uses the same screen.
+  - It drives `UACELoginWidget` (now a friend) rather than replacing it. Keychain storage, server validation, the public directory, DAT checks, the updater and the retail connect screen work as before; the old lobby stays underneath, unseen.
+- **Character creation** (`Private/Mobile/ACEMobileCreator.cpp`): one large card with the preview on the left and six steps on the right (segmented control, Back and Next, Create on the last).
+  - **Preview:** a 480x640 capture, framed on the whole character or on the head while choosing a face. Drag to turn it. "Surprise me" randomizes everything.
+  - **Heritage:** gender, then heritage tiles. The DAT icon is shown when it is unique; otherwise a monogram, because the DAT gives several heritages the same placeholder.
+  - **Profession:** templates with their strong attributes and skill counts.
+  - **Attributes:** steppers with proportional meters and Lock chips. Long-press or right-click + adds ten.
+  - **Skills:** Specialized, Trained and Untrained groups, with costs and steppers. DAT costs of 999 or more mean "specialize later".
+  - **Appearance:**
+    - Face part steppers. The DAT face icons are placeholders, so these show numbers.
+    - Palette swatches sampled from the DAT for hair, eyes and clothing.
+    - Shade sliders that update the preview while dragging.
+    - Clothing style per slot.
+  - **Name:** the name field shows how the name will be formatted, then the starting towns for the heritage and a summary.
+  - **Over-allocation:** a remembered switch on Attributes and Skills, for players on their own server. With it on:
+    - Each attribute moves on its own (10–100), and skills are no longer held back by credits.
+    - The header and the totals show how far over you are.
+    - Skills the DAT marks as "cannot specialize at creation" (cost 999 or more) stay unspecializable.
+  - The server must allow it with the new ACE option `chargen_allow_overallocation` (off by default; `/modifybool chargen_allow_overallocation true`). It skips the attribute total and grants the skill credits the chosen skills need.
+
 ## Not in this round
 
 - A native menu bar (View → Enter Full Screen, Window, Help) needs Mac-only AppKit code. UE provides the app menu (Hide, Quit).

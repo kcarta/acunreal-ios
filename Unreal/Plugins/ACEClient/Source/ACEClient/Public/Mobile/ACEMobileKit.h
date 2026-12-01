@@ -139,6 +139,9 @@ namespace ACEMobileKit
     /** Slides a sheet made by SideSheet back out to the right. */
     ACECLIENT_API void DismissSideSheet(const TSharedPtr<SWidget>& Slide);
 
+    /** Rounded text field on a fill (iOS search-field style); bSecret masks a password. */
+    ACECLIENT_API TSharedRef<SWidget> TextField(const FString& Value, const FString& Hint, TFunction<void(const FString&)> OnChanged,
+        TFunction<void()> OnCommit = nullptr, bool bSecret = false, float Height = 44.f);
     /** Mac: a borderless round toolbar / title-bar button with a glyph and a help tag. */
     ACECLIENT_API TSharedRef<SWidget> ToolButton(const FString& Glyph, const FString& Help, TFunction<void()> OnClick, float Size = 44.f, bool bSelected = false);
     /** Mac: traffic-light close button (red dot, x on hover). */

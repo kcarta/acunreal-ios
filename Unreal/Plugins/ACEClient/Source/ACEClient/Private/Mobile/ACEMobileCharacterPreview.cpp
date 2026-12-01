@@ -14,7 +14,7 @@ void UACEMobileWidget::ReleaseCharacterPreview()
     if(CreationActor)CreationActor->Destroy();
     CreationActor=nullptr;CreationCapture=nullptr;CreationTarget=nullptr;CreationImage=nullptr;
 }
-TSharedRef<SWidget> UACEMobileWidget::CharacterPreview()
+TSharedRef<SWidget> UACEMobileWidget::CharacterPreview(FVector2D Size)
 {
     if(!Creation || !GetWorld())return SNullWidget::NullWidget;
     if(!CreationActor)
@@ -26,7 +26,7 @@ TSharedRef<SWidget> UACEMobileWidget::CharacterPreview()
         CreationActor->SetActorLocation(FVector(-60000,-60000,-60000));
         auto* Appearance=NewObject<UACECharacterAppearanceComponent>(CreationActor);Appearance->RegisterComponent();
         CreationTarget=NewObject<UTextureRenderTarget2D>(this);CreationTarget->ClearColor=FLinearColor(0,0,0,1);
-        CreationTarget->InitCustomFormat(300,400,PF_FloatRGBA,true);CreationTarget->UpdateResourceImmediate(true);
+        CreationTarget->InitCustomFormat(480,640,PF_FloatRGBA,true);CreationTarget->UpdateResourceImmediate(true);
         CreationCapture=NewObject<USceneCaptureComponent2D>(CreationActor);CreationCapture->SetupAttachment(Root);CreationCapture->RegisterComponent();
         CreationCapture->TextureTarget=CreationTarget;CreationCapture->CaptureSource=ESceneCaptureSource::SCS_SceneColorHDR;
         CreationCapture->bCaptureEveryFrame=false;CreationCapture->bCaptureOnMovement=false;
@@ -41,6 +41,12 @@ TSharedRef<SWidget> UACEMobileWidget::CharacterPreview()
         CreationCapture->PostProcessSettings.bOverride_ExpandGamut=true;CreationCapture->PostProcessSettings.ExpandGamut=0.f;
         CreationImage=NewObject<UACECaptureImage>(this);CreationImage->SetBrushResourceObject(CreationTarget);
     }
+    ApplyPreviewAppearance();
+    return SNew(SBox).WidthOverride(Size.X).HeightOverride(Size.Y)[CreationImage->TakeWidget()];
+}
+void UACEMobileWidget::ApplyPreviewAppearance()
+{
+    if(!Creation || !CreationActor || !CreationCapture)return;
     auto* Dat=GetGameInstance()->GetSubsystem<UACEDatSubsystem>();
     auto* Appearance=CreationActor->FindComponentByClass<UACECharacterAppearanceComponent>();FACEWorldObject Object;
     if(Dat && Appearance && Creation->BuildAppearance(Object))
@@ -57,11 +63,14 @@ TSharedRef<SWidget> UACEMobileWidget::CharacterPreview()
             for(int32 I=0;I<Part->GetNumMaterials();++I)Part->SetMaterial(I,Dat->CreateExaminationMaterial(Part->GetMaterial(I),CreationActor));
             CreationCapture->ShowOnlyComponent(Part);
         }
-        CreationCapture->SetRelativeLocation(Heritage==12?FVector(0,-380,115):Heritage==13?FVector(0,-570,165):FVector(0,-270,95));
-        CreationCapture->SetRelativeRotation(FRotator(0,90,0));CreationCapture->FOVAngle=45;
+        // Full body, or the head and shoulders while choosing a face (Appearance step), as retail
+        // character creation does. Lugians (12) and Olthoi (13) are larger.
+        const float Big=Heritage==12?1.35f:Heritage==13?1.75f:1.f;
+        if(bPreviewFace)CreationCapture->SetRelativeLocation(FVector(0,-180*Big,158*Big)),CreationCapture->FOVAngle=30;
+        else CreationCapture->SetRelativeLocation(Heritage==12?FVector(0,-380,115):Heritage==13?FVector(0,-570,165):FVector(0,-270,95)),CreationCapture->FOVAngle=37;
+        CreationCapture->SetRelativeRotation(FRotator(0,90,0));
         // Refresh immediately; the panel also recaptures at 10 Hz while visible
         // so newly streamed render resources cannot leave a stale first image.
         CreationCapture->CaptureScene();
     }
-    return SNew(SBox).WidthOverride(225).HeightOverride(300)[CreationImage->TakeWidget()];
 }

@@ -137,8 +137,9 @@ namespace ACE.Server.Factories
 
                 player.AddTitle(heritageGroup.Templates[characterCreateInfo.TemplateOption].Title, true);
 
-                // attributes
-                var result = ValidateAttributeCredits(characterCreateInfo, heritageGroup.AttributeCredits);
+                // attributes (chargen_allow_overallocation: any total, each attribute still 10-100)
+                var overallocate = PropertyManager.GetBool("chargen_allow_overallocation").Item;
+                var result = ValidateAttributeCredits(characterCreateInfo, overallocate ? 600u : heritageGroup.AttributeCredits);
 
                 if (result != CreateResult.Success)
                     return result;
@@ -165,6 +166,33 @@ namespace ACE.Server.Factories
 
                 if (characterCreateInfo.SkillAdvancementClasses.Count != 55)
                     return CreateResult.ClientServerSkillsMismatch;
+
+                // chargen_allow_overallocation: grant the extra credits the chosen skills need, so
+                // training below cannot run out; whatever is left stays available as usual.
+                if (overallocate)
+                {
+                    var needed = 0;
+                    for (int i = 0; i < characterCreateInfo.SkillAdvancementClasses.Count; i++)
+                    {
+                        var sac = characterCreateInfo.SkillAdvancementClasses[i];
+                        if (sac != SkillAdvancementClass.Trained && sac != SkillAdvancementClass.Specialized) continue;
+                        if (!DatManager.PortalDat.SkillTable.SkillBaseHash.TryGetValue((uint)i, out var skillBase)) continue;
+                        var trained = skillBase.TrainedCost;
+                        var specialized = skillBase.UpgradeCostFromTrainedToSpecialized;
+                        foreach (var skillGroup in heritageGroup.Skills)
+                            if (skillGroup.SkillNum == i) { trained = skillGroup.NormalCost; specialized = skillGroup.PrimaryCost; break; }
+                        // 999+ marks "cannot specialize at creation"; over-allocation lifts the credit limit, not that rule.
+                        if (sac == SkillAdvancementClass.Specialized && specialized >= 999)
+                            return CreateResult.FailedToSpecializeSkill;
+                        needed += Math.Max(0, trained) + (sac == SkillAdvancementClass.Specialized ? Math.Max(0, specialized) : 0);
+                    }
+                    var extra = Math.Max(0, needed - (int)heritageGroup.SkillCredits);
+                    if (extra > 0)
+                    {
+                        player.SetProperty(PropertyInt.AvailableSkillCredits, (int)heritageGroup.SkillCredits + extra);
+                        player.SetProperty(PropertyInt.TotalSkillCredits, (int)heritageGroup.SkillCredits + extra);
+                    }
+                }
 
                 for (int i = 0; i < characterCreateInfo.SkillAdvancementClasses.Count; i++)
                 {

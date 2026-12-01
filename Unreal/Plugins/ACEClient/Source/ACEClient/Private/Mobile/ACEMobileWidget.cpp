@@ -208,6 +208,12 @@ void UACEMobileWidget::RefreshChat()
     };
     Refresh(ChatLines,ChatScroll,22);Refresh(PinnedChatLines,PinnedChatScroll,15);bChatDirty=false;
 }
+bool UACEMobileWidget::LeaveCreator()
+{
+    if(Panel!="Create character")return false;
+    if(!Client || !Client->GetSession() || !Client->GetSession()->IsCharacterCreationPending()){Creation.Reset();CreationMessage.Reset();OpenPanel("Characters");}
+    return true;
+}
 bool UACEMobileWidget::IsBlockingMovement() const
 {
     // Mac: open windows don't stop you walking; only typing (and screens outside the world) does.
@@ -560,7 +566,7 @@ void UACEMobileWidget::UpdateMobile()
         if(Panel.IsNone() && PanelHost){PanelHost->SetContent(SNullWidget::NullWidget);PanelHost->SetVisibility(EVisibility::Collapsed);SheetSlide.Reset();}
     }
     if(!Creation && CreationActor)ReleaseCharacterPreview();
-    if(Panel=="Create character" && (CreationTab==4 || CreationTab==5) && CreationCapture
+    if(Panel=="Create character" && CreationCapture
         && FPlatformTime::Seconds()-LastCreationCapture>=.1)
     {LastCreationCapture=FPlatformTime::Seconds();CreationCapture->CaptureScene();}
     UpdateResume();
@@ -587,6 +593,7 @@ void UACEMobileWidget::UpdateMobile()
     if(State==EACESessionState::CharacterSelect && LastRosterSize!=Client->GetCharacters().Num())
     {LastRosterSize=Client->GetCharacters().Num();if(Panel=="Characters")BuildPanel();}
     MonitorMemory();
+    UpdateLauncher();
     RefreshCards();
     if(State!=EACESessionState::InWorld){if(bLogOpen)SetLogOpen(false);if(bMenuOpen)CloseContextMenu();return;}
     if(ACEMobile::IsDesktopUI())
@@ -732,6 +739,23 @@ void UACEMobileWidget::BuildPanel()
         else ClosePanel();
     };
     const bool bModalPage=Page=="Characters" || Page=="Confirmation" || Page=="Create character" || Page=="Confirm logout";
+    // Character creation and the launcher (accounts, worlds, game files, then characters):
+    // full-screen kit screens over the retail launcher art, on iPhone and the Mac.
+    if(Page=="Create character")
+    {
+        FString Subtitle;TSharedPtr<SWidget> Accessory;
+        TSharedPtr<SWidget> Creator=BuildCreatorPage(Subtitle,Accessory);
+        ShowCreatorScreen(TEXT("Create a character"),Subtitle,Creator.ToSharedRef(),Accessory);
+        return;
+    }
+    if(IsLauncherPage(Page) || Page=="Characters")
+    {
+        FString Subtitle;TSharedPtr<SWidget> Accessory;
+        TSharedPtr<SWidget> Screen=Page=="Characters"?BuildKitPage(Page,Subtitle,Accessory):BuildLauncherPage(Page,Subtitle,Accessory);
+        static const TMap<FName,FString> Titles={{"Launcher",TEXT("Play")},{"Account",TEXT("Account")},{"Worlds",TEXT("Worlds")},{"World",TEXT("World")},
+            {"Directory",TEXT("Public worlds")},{"Game files",TEXT("Game files")},{"Updates",TEXT("Updates")},{"Characters",TEXT("Choose a character")}};
+        if(Screen){ShowLauncherScreen(Titles.FindRef(Page),Subtitle,Screen.ToSharedRef(),Accessory);return;}
+    }
     // Mac pages (game menu, keyboard shortcuts, interface).
     if(ACEMobile::IsDesktopUI())
     {
@@ -1058,7 +1082,8 @@ void UACEMobileWidget::StartCharacterCreation()
     Creation=MakeUnique<FACECharacterCreation>();CreationMessage.Reset();CreationTab=0;
     if(!Dat || !Dat->GetPortalDat() || !Creation->Load(*Dat->GetPortalDat(),CreationMessage))
     {Creation.Reset();CreationMessage=TEXT("Load the retail game files before creating a character.");}
-    else {Creation->LoadStrings(Dat->GetDatDirectory());Creation->RandomizeCharacter();Creation->Selection.Slot=Client->GetCharacters().Num();}
+    else {Creation->LoadStrings(Dat->GetDatDirectory());Creation->RandomizeCharacter();Creation->Selection.Slot=Client->GetCharacters().Num();
+          Creation->bAllowOverallocation=Settings && Settings->bChargenOverallocate;}
     OpenPanel("Create character");
 }
 void UACEMobileWidget::BuildCharacterCreation(TSharedRef<SVerticalBox> Body)

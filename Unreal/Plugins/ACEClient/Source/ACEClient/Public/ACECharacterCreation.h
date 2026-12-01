@@ -59,6 +59,9 @@ public:
     TMap<uint32, TArray<uint32>> StringArguments;
     FString Text(const FString& Key) const;
     FACECGSelection Selection;
+    /** Non-retail: spend more attribute points and skill credits than the heritage gives.
+     *  The server must allow it (ACE: chargen_allow_overallocation); each attribute stays 10-100. */
+    bool bAllowOverallocation = false;
     const FACECGHeritage* Heritage() const { return Heritages.Find(Selection.Heritage); }
     const FACECGSex* Sex() const { auto H=Heritage(); return H?H->Sexes.Find(Selection.Sex):nullptr; }
     bool SelectHeritage(uint32 Id);

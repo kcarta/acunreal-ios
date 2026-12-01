@@ -203,11 +203,15 @@ bool FACECharacterCreation::SetSkill(uint32 Id,uint32 Level)
 {
     if(!Selection.Skills.IsValidIndex(Id) || !Skills.Contains(Id) || Level<1 || Level>3)return false;
     auto Cost=SkillCost(Id); if((Level==1&&Cost.X==0)||(Level==2&&(Cost.X<0||(Cost.X==0&&Cost.Y==0)))||(Level==3&&Cost.Y<0))return false;
-    uint32 Old=Selection.Skills[Id]; Selection.Skills[Id]=Level; if(SkillCredits()<0){Selection.Skills[Id]=Old;return false;} FitProfession();return true;
+    // Costs of 999+ are the DAT's "cannot specialize at creation", not a price (even when over-allocating).
+    if(Level==3 && Cost.Y>=999)return false;
+    uint32 Old=Selection.Skills[Id]; Selection.Skills[Id]=Level; if(SkillCredits()<0 && !bAllowOverallocation){Selection.Skills[Id]=Old;return false;} FitProfession();return true;
 }
 void FACECharacterCreation::SetAttribute(int32 Index,int32 Value)
 {
     if(Index<0 || Index>=6 || !Heritage() || Selection.Locked[Index])return;
+    // Over-allocation: each attribute moves on its own, without taking points from the others.
+    if(bAllowOverallocation){Selection.Attributes[Index]=FMath::Clamp(Value,10,100);FitProfession();return;}
     // A slider may borrow points from the other unlocked attributes, as CharGenState does.
     int32 Available=AttributeCredits()+Selection.Attributes[Index];
     for(int I=0;I<6;++I)if(I!=Index&&!Selection.Locked[I])Available+=Selection.Attributes[I]-10;
@@ -316,7 +320,7 @@ bool FACECharacterCreation::Validate(FString& Error) const
     for(double V:Selection.GearHue)if(!ValidHue(V)){Error=TEXT("Invalid clothing shade.");return false;}
     uint32 MaxSkill=0;for(const auto& Entry:Skills)MaxSkill=FMath::Max(MaxSkill,Entry.Key);
     if(Selection.Skills.Num()!=int32(MaxSkill+1)){Error=TEXT("Invalid skill list.");return false;}
-    if(AttributeCredits()<0||SkillCredits()<0){Error=TEXT("You have spent more credits than are available.");return false;}
+    if(!bAllowOverallocation && (AttributeCredits()<0||SkillCredits()<0)){Error=TEXT("You have spent more credits than are available.");return false;}
     for(int A:Selection.Attributes)if(A<10||A>100){Error=TEXT("Starting attributes must be between 10 and 100.");return false;}
     if(!H->PrimaryStarts.Contains(Selection.StartArea)&&!H->SecondaryStarts.Contains(Selection.StartArea)){Error=TEXT("Choose a starting town available to your heritage.");return false;}
     if(!H->Professions.IsValidIndex(Selection.Profession)){Error=TEXT("Invalid profession.");return false;}

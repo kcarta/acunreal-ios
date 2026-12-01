@@ -73,6 +73,10 @@ public:
     void DesktopPointerLeave();
     /** True while the pointer is over a HUD element (no world hover names under it). */
     bool IsPointerOverHUD() const;
+    /** Kit launcher (Private/Mobile/ACEMobileLauncher.cpp): shown before login in place of the retail lobby. */
+    bool WantsLauncher() const;
+    /** Esc / Android Back inside character creation: back to the character list. True = handled. */
+    bool LeaveCreator();
     virtual TSharedRef<SWidget> RebuildWidget() override;
     virtual void ReleaseSlateResources(bool Children) override;
     virtual void NativeDestruct() override;
@@ -261,6 +265,27 @@ private:
     FString BindingLabelForChat() const;
     /** Mac pages: game menu, keyboard shortcuts, interface settings. Null for other pages. */
     TSharedPtr<SWidget> BuildDesktopPage(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+
+    // ---- Launcher (ACEMobileLauncher.cpp) and character creator (ACEMobileCreator.cpp) ----
+    static bool IsLauncherPage(FName Page);
+    TSharedPtr<SWidget> BuildLauncherPage(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+    uint64 RefreshKeyLauncher(FName Page) const;
+    void UpdateLauncher();
+    void LauncherPlay();
+    /** Backdrop (retail art tinted for the world) with the crest beside a centred card. */
+    void ShowLauncherScreen(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TSharedPtr<SWidget> Accessory);
+    class UACELoginWidget* Lobby() const;
+    FString LauncherEditId;           // account or world being edited ("" = new)
+    FString LauncherStatusShown;
+    TSharedPtr<SWidget> BuildCreatorPage(FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+    void ShowCreatorScreen(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TSharedPtr<SWidget> Accessory);
+    TSharedRef<SWidget> CreatorStep();
+    TSharedRef<SWidget> CharacterPreview(FVector2D Size);
+    void RotatePreview(float Degrees);
+    /** Re-applies the creation selection to the preview (live while a shade slider moves). */
+    void ApplyPreviewAppearance();
+    bool bPreviewFace=false;          // preview framing: head and shoulders
+    double LastPreviewApply=0;
 
     // ---- Mac preview harness (development builds only; see Build/iOS/preview_mac.sh) ----
     int32 PreviewStage=0;

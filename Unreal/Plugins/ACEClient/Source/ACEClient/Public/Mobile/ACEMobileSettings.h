@@ -55,6 +55,9 @@ public:
     UPROPERTY(Config) float InterfaceSize = 1.f;
     /** Mac game window: show the sidebar (Ctrl-Cmd-S). */
     UPROPERTY(Config) bool bSidebar = true;
+    /** Character creation: allow spending more attribute points and skill credits than the
+     *  heritage gives (needs a server that allows it; ACE: chargen_allow_overallocation). */
+    UPROPERTY(Config) bool bChargenOverallocate = false;
     static constexpr int32 HotkeyCount = 5;
     FACEHotkeySet& ActiveHotkeys();
     static constexpr int32 CurrentLayoutVersion = 7;

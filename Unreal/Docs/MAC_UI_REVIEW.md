@@ -35,10 +35,33 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - A session that is signed out because the account logged in elsewhere now says so.
   - The "already logged in" message says that retrying in a few seconds usually works.
 - **Build fix:** `ACEMobileHotkeys.cpp`'s anonymous `Panels` clashed with `ACEMobileHUD.cpp` in a unity build, which broke the Linux editor build of `ios-port`. It is renamed `HotkeyPanels`.
+- **Launcher and character creation** (second round, same day), for both iPhone and the Mac interface. See `Docs/macOS/DESIGN.md`, "Launcher and character creation". New files: `Private/Mobile/ACEMobileLauncher.cpp` and `ACEMobileCreator.cpp`.
+  - `UACELoginWidget` gains `friend class UACEMobileWidget`, and `AACEPlayerController` gets `GetLoginWidget()`.
+  - The kit text field is `ACEMobileKit::TextField`. `ACEMobileKit::Sheet` shows Done only when it has a close action.
+  - Esc in character creation returns to the character list instead of logging out.
+  - Preview modes: `Launcher`, `Account`, `Worlds`, `World`, `Directory`, `Game files` (with `-ACEPreviewSeed` for a sample world and account), and `Create_character` with `-ACEPreviewStep=0..5`.
+- **Over-allocation at character creation** (client and ACE server):
+  - Client: `FACECharacterCreation::bAllowOverallocation` and `UACEMobileSettings::bChargenOverallocate`.
+  - Server: `chargen_allow_overallocation` in `PropertyManager.cs`, used in `PlayerFactory.cs`. It is off by default, so retail behaviour is unchanged.
+  - **Verified end to end** on the LAN server (`-ACEPreviewPanel=Overcreate`): a character with all attributes at 100 and every specializable skill specialized (270 points and 298 credits over) was created, entered the world, and showed 100s.
+  - On the LAN server, the option is on and the patched server is running (`/mnt/secondary/agents/ace-server`, uncommitted copy of this branch's server diff).
 - **Tests:** `Private/Tests/ACEMobileDesktopTests.cpp`:
   - `ACE.Mobile.Desktop.Size`: point sizing on 1x and Retina, UMG scaling, interface size, minimum window.
   - `ACE.Mobile.Desktop.KeyLabels`: modifier spelling and click wording.
   - `ACE.Mobile.Desktop.HUDLayout`: HUD groups stay on screen and apart at 1280x720, 1470x956, 1920x1080, 1024x768 and 640x360 pt.
+
+## Validation (launcher and creator)
+
+- **Screenshots, 1440x900 Mac layout and 1278x590 iPhone layout** (mock Dynamic Island): Play, World and character select, and creator steps 1, 3, 4, 5 and 6 on the Mac; Play and creator steps 1 and 5 on the iPhone. They drove these fixes:
+  - The art loaded after the first layout.
+  - Card height.
+  - Duplicate heritage icons.
+  - Unreadable selected tile.
+  - Placeholder face icons.
+  - Attribute meters.
+  - Sentinel skill costs.
+  - Face framing.
+- **Not exercised:** a real login through the new launcher (the shots used a seeded profile; Play calls the lobby's own `DoLogin`), editing or removing accounts and worlds, the public directory download, and creating a character with the server. The creator's Create button calls the same `CreateCharacter` as before.
 
 ## Validation
 

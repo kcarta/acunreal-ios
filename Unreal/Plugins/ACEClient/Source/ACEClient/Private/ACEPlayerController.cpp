@@ -811,7 +811,8 @@ bool AACEPlayerController::InputKey(const FInputKeyEventArgs& Params)
  {
   if(Params.Event==IE_Pressed)
   {
-   if(Client && Client->GetSessionState()==EACESessionState::CharacterSelect)Client->Logout();
+   if(MobileWidget->LeaveCreator()){}
+   else if(Client && Client->GetSessionState()==EACESessionState::CharacterSelect)Client->Logout();
    else if(!MobileWidget->Panel.IsNone())MobileWidget->ClosePanel();
    else {MobileWidget->bWheel=false;MobileWidget->bEditing=false;MobileWidget->OpenPanel("Menu");}
   }

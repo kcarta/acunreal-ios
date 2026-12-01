@@ -120,6 +120,9 @@ public:
 
 protected:
 	friend class FACEMissingDatLoginTest;
+	/** The kit launcher (Private/Mobile/ACEMobileLauncher.cpp) presents this lobby's accounts,
+	 *  worlds and game files natively on iPhone and in the Mac interface, and uses its logic. */
+	friend class UACEMobileWidget;
     friend class FACEMobileTouchTest;
 	friend class FACELauncherWidgetTest;
 	friend class FACELauncherViewportTest;

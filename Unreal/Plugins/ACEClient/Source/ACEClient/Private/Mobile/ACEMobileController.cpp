@@ -2,6 +2,7 @@
 #include "ACERuntimeOptions.h"
 #include "Mobile/ACEMobileWidget.h"
 #include "Mobile/ACEMobileSettings.h"
+#include "ACELoginWidget.h"
 #include "ACEClientSubsystem.h"
 #include "ACESession.h"
 #include "ACEWorldEntityActor.h"
@@ -15,6 +16,7 @@ bool AACEPlayerController::IsMobileActive() const
 {
     return UACEMobileSettings::IsEnabled() && !IsVRActive();
 }
+UACELoginWidget* AACEPlayerController::GetLoginWidget() const{return LoginWidget;}
 bool AACEPlayerController::IsDesktopKitActive() const
 {
     return IsMobileActive() && ACEMobile::IsDesktopUI();
@@ -30,7 +32,9 @@ void AACEPlayerController::UpdateMobileInterface()
     }
     const bool InWorld=Client && Client->GetSessionState()==EACESessionState::InWorld;
     const bool Roster=Client && Client->GetSessionState()==EACESessionState::CharacterSelect && !DatCharGenBinder;
-    MobileWidget->SetVisibility(InWorld || Roster ? ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+    // Kit launcher (accounts, worlds, game files) before login; the retail connect screen keeps its turn.
+    const bool Launcher=MobileWidget->WantsLauncher();
+    MobileWidget->SetVisibility(InWorld || Roster || Launcher ? ESlateVisibility::Visible:ESlateVisibility::Collapsed);
     // Retain the retail binder's action/state handling, without duplicate hit areas.
     if(DatCanvasWidget && (InWorld || Roster))
     {

@@ -16,11 +16,12 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "HAL/PlatformMisc.h"
+#include "ACELoginWidget.h"
 
 void UACEMobileWidget::UpdatePreview()
 {
 #if !UE_BUILD_SHIPPING
-    struct FArgs {bool Parsed=false;FString Host,Account,Password,Character,Panel,Shot;int32 Port=9000;float Delay=8;bool Quit=false;};
+    struct FArgs {bool Parsed=false;FString Host,Account,Password,Character,Panel,Shot;int32 Port=9000,Step=0;float Delay=8;bool Quit=false,Seed=false;};
     static FArgs A;
     if(!A.Parsed)
     {
@@ -36,10 +37,34 @@ void UACEMobileWidget::UpdatePreview()
         FParse::Value(Cmd,TEXT("ACEPreviewShot="),A.Shot);
         FParse::Value(Cmd,TEXT("ACEPreviewDelay="),A.Delay);
         A.Quit=FParse::Param(Cmd,TEXT("ACEPreviewQuit"));
+        FParse::Value(Cmd,TEXT("ACEPreviewStep="),A.Step);
+        A.Seed=FParse::Param(Cmd,TEXT("ACEPreviewSeed"));
         PreviewAt=FPlatformTime::Seconds()+4; // let the DAT index and lobby settle
     }
-    if(A.Account.IsEmpty() || !Client || !Client->GetSession())return;
+    if(!Client || !Client->GetSession())return;
     const double Now=FPlatformTime::Seconds();
+    // Launcher pages: no login. -ACEPreviewSeed adds a sample world and account (not saved).
+    if(IsLauncherPage(FName(*A.Panel)) && PreviewStage<5)
+    {
+        auto* PreviewDat=GetGameInstance()->GetSubsystem<UACEDatSubsystem>();
+        if(!WantsLauncher() || !PreviewDat || !PreviewDat->IsDatReady()){PreviewAt=FMath::Max(PreviewAt,Now+2);return;}
+        if(Now<PreviewAt)return;
+        if(auto* L=Lobby();L && A.Seed && !PageInts.Contains("PreviewSeeded"))
+        {
+            PageInts.Add("PreviewSeeded",1);
+            FACELoginServer S;S.Id=TEXT("preview-world");S.Name=TEXT("sideways");S.Host=TEXT("192.168.1.232");S.Port=9000;S.Description=TEXT("Home server on the LAN");
+            FACELoginServer S2=S;S2.Id=TEXT("preview-world-2");S2.Name=TEXT("Coldeve");S2.Host=TEXT("play.coldeve.ac");S2.Description=TEXT("Public ACE server");
+            L->Profile.Servers={S,S2};
+            FACELoginAccount Acc;Acc.Id=TEXT("preview-acc");Acc.Username=TEXT("kc");Acc.Password=TEXT("x");Acc.LastUsed=FDateTime::UtcNow().ToUnixTimestamp()-3600*3;
+            FACELoginAccount Mule;Mule.Id=TEXT("preview-mule");Mule.Username=TEXT("kc2");Mule.Alias=TEXT("Mule");Mule.Password=TEXT("x");
+            L->Profile.Accounts={Acc,Mule};L->Profile.SelectedAccountId=Acc.Id;L->SelectServer(S.Id);L->bLoginEntriesDirty=false;
+            UE_LOG(LogTemp,Display,TEXT("ACEPreview: seeded %d worlds, %d accounts"),L->Profile.Servers.Num(),L->Profile.Accounts.Num());
+            BuildPanel();
+        }
+        if(A.Panel!=TEXT("Launcher")){OpenPanel("Launcher");if(A.Panel==TEXT("World") || A.Panel==TEXT("Account"))LauncherEditId=A.Panel==TEXT("World")?TEXT("preview-world"):TEXT("preview-acc");OpenPanel(FName(*A.Panel));}
+        PreviewStage=5;PreviewAt=Now+3;return;
+    }
+    if(A.Account.IsEmpty())return;
     const auto State=Client->GetSessionState();
     switch(PreviewStage)
     {
@@ -65,6 +90,28 @@ void UACEMobileWidget::UpdatePreview()
         }
         // The character screen itself: stay here and take the screenshot.
         if(A.Panel==TEXT("Characters")){if(Panel!="Characters")OpenPanel("Characters");PreviewStage=5;PreviewAt=Now+2.5;return;}
+        // Character creation at a step (-ACEPreviewStep=0..5).
+        // -ACEPreviewPanel=Overcreate: create an over-allocated character (all attributes 100,
+        // every skill specialized that can be), enter the world with it and show Character.
+        if(A.Panel==TEXT("Overcreate") && !PageInts.Contains("OverDone"))
+        {
+            if(LastSession!=int32(State))return;
+            PageInts.Add("OverDone",1);
+            StartCharacterCreation();
+            if(!Creation){UE_LOG(LogTemp,Error,TEXT("ACEPreview: no creation model"));PreviewStage=9;return;}
+            Creation->bAllowOverallocation=true;
+            for(int32 I=0;I<6;++I)Creation->SetAttribute(I,100);
+            for(const auto& Skill:Creation->Skills)if(Skill.Value.Chargen && !Creation->SetSkill(Skill.Key,3))Creation->SetSkill(Skill.Key,2);
+            const FString Letters=TEXT("abcdefghijklmnopqrstuvwxyz");FString Tail;uint32 Seed=uint32(FDateTime::UtcNow().GetTicks()/10000000);
+            for(int32 I=0;I<5;++I){Tail.AppendChar(Letters[Seed%26]);Seed/=26;}
+            Creation->Selection.Name=FACECharacterCreation::FormatName(TEXT("Overload ")+Tail);A.Character=Creation->Selection.Name;
+            FString Error;
+            UE_LOG(LogTemp,Display,TEXT("ACEPreview: over-allocating %s: attribute balance %d, skill balance %d"),*A.Character,Creation->AttributeCredits(),Creation->SkillCredits());
+            if(!Creation->Validate(Error) || !Client->GetSession()->CreateCharacter(Creation->Selection)){UE_LOG(LogTemp,Error,TEXT("ACEPreview: create failed (%s)"),*Error);PreviewStage=9;return;}
+            PreviewStage=2;PreviewAt=Now+20;return;
+        }
+        if(A.Panel==TEXT("Create character") && LastSession!=int32(State))return; // after the character list opens
+        if(A.Panel==TEXT("Create character")){StartCharacterCreation();CreationTab=FMath::Clamp(A.Step,0,5);BuildPanel();PreviewStage=5;PreviewAt=Now+3.5;return;}
         bool Entered=false;
         if(!A.Character.IsEmpty())Entered=Client->EnterWorldByName(A.Character);
         if(!Entered)Entered=Client->EnterWorld(Roster[0].CharacterId);
@@ -72,6 +119,13 @@ void UACEMobileWidget::UpdatePreview()
         return;
     }
     case 2:
+        if(A.Panel==TEXT("Overcreate"))
+        {
+            if(!CreationMessage.IsEmpty()){UE_LOG(LogTemp,Error,TEXT("ACEPreview: server refused: %s"),*CreationMessage);PreviewStage=9;return;}
+            for(const auto& C:Client->GetCharacters())if(C.Name==A.Character){UE_LOG(LogTemp,Display,TEXT("ACEPreview: server created %s"),*C.Name);PreviewStage=1;return;}
+            if(Now>PreviewAt){UE_LOG(LogTemp,Error,TEXT("ACEPreview: no answer to the create request"));PreviewStage=9;}
+            return;
+        }
         if(!Client->GetCharacters().IsEmpty()){PreviewStage=1;return;}
         if(Now>PreviewAt){UE_LOG(LogTemp,Error,TEXT("ACEPreview: no character after creation"));PreviewStage=9;}
         return;
@@ -104,6 +158,7 @@ void UACEMobileWidget::UpdatePreview()
             if(Best)Client->SelectObject(Best);
             PreviewAt=Now+1.5;return;
         }
+        else if(A.Panel==TEXT("Overcreate"))OpenPanel("Character");
         else if(!A.Panel.IsEmpty())OpenPanel(FName(*A.Panel));
         PreviewStage=5;PreviewAt=Now+3.5;return;
     case 5:
