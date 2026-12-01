@@ -433,6 +433,10 @@ protected:
 	int32 LastLeftClickGuid = 0;
 	bool bHoverTooltipVisible = false;
 	FString HoverTooltipText;
+public:
+	/** The world object under the pointer (empty when none); the Mac interface draws it. */
+	FString GetWorldHoverName() const { return bHoverTooltipVisible ? HoverTooltipText : FString(); }
+protected:
 	FVector2D HoverCursorPixels = FVector2D::ZeroVector;
 	/** Keep stepped feet Z briefly so outdoor heightfield cannot yank into the building void. */
 	float StepHoldSeconds = 0.f;

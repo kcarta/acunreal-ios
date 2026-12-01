@@ -94,6 +94,8 @@ namespace ACEMobileKit
     /** The codex marker: a square turned 45 degrees. */
     ACECLIENT_API TSharedRef<SWidget> Diamond(float Size, FLinearColor Color);
     ACECLIENT_API TSharedRef<SWidget> Hairline(FLinearColor Color, float Thickness = 1.f, bool bVertical = false);
+    /** Scroll box style whose edges fade into ink when there is more to scroll (no hard cut). */
+    ACECLIENT_API const struct FScrollBoxStyle& FadeScrollStyle();
     /** Gold rule, diamond, short rule (under titles). */
     ACECLIENT_API TSharedRef<SWidget> Ornament(float Width = 160.f);
     /** Texture icon (DAT item / spell art) with an optional rounded tile behind it. */

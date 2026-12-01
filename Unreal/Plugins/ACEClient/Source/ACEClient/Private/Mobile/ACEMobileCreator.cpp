@@ -565,7 +565,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
     if(!CreationMessage.IsEmpty())Chapter->AddSlot().AutoHeight().Padding(0,0,0,10)[K::Text(CreationMessage,K::Font::Italic(Desktop?20.f:16.f),K::Color::Warning(),true)];
     const float KeepOffset=PendingSheetMotion==0 && SheetScrollPage==Panel && SheetScroll.IsValid() && PageInts.FindRef("CreatorTab")==CreationTab?SheetScroll.Pin()->GetScrollOffset():0.f;
     PageInts.Add("CreatorTab",CreationTab);
-    TSharedPtr<SScrollBox> Scroll=SNew(SScrollBox).ScrollBarThickness(FVector2D(2,2))
+    TSharedPtr<SScrollBox> Scroll=SNew(SScrollBox).Style(&K::FadeScrollStyle()).ScrollBarThickness(FVector2D(2,2))
         +SScrollBox::Slot().Padding(0,0,14,16)[Pending?K::Text(TEXT("Creating your character on the server…"),K::Font::Italic(22),K::Color::Secondary()):CreatorStep()];
     if(KeepOffset>0)Scroll->SetScrollOffset(KeepOffset);
     SheetScroll=Scroll;SheetScrollPage=Panel;

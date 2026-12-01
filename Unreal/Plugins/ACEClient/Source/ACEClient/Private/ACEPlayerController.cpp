@@ -8586,7 +8586,7 @@ void AACEPlayerController::PollObjectHover()
 			|| DatGameplayBinder->IsPendingUseTargetCompatible(Target));
 	}
 
-	if (HoverTooltipWidget)
+	if (HoverTooltipWidget && !ACEMobile::IsDesktopUI())
 	{
 		HoverTooltipWidget->SetTooltipText(Name);
 		HoverTooltipWidget->SetTooltipScreenPosition(HoverCursorPixels);

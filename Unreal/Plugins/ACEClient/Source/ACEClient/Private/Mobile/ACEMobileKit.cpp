@@ -9,6 +9,7 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Fonts/CompositeFont.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/SlateTypes.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
@@ -357,6 +358,17 @@ TSharedRef<SWidget> Hairline(FLinearColor Color,float Thickness,bool bVertical)
     const float T=Thickness*(ACEMobile::IsDesktopUI()?1.6f:1.3f);
     return bVertical?Solid(Color,T,0):Solid(Color,0,T);
 }
+const FScrollBoxStyle& FadeScrollStyle()
+{
+    static FScrollBoxStyle Style=[]()
+    {
+        // The engine's edge shadows, stretched to a 28-unit fade and tinted ink.
+        FScrollBoxStyle S=FCoreStyle::Get().GetWidgetStyle<FScrollBoxStyle>("ScrollBox");
+        for(FSlateBrush* B:{&S.TopShadowBrush,&S.BottomShadowBrush}){B->ImageSize.Y=28;B->TintColor=FSlateColor(Color::Ink());}
+        return S;
+    }();
+    return Style;
+}
 TSharedRef<SWidget> Ornament(float Width)
 {
     // Gold rule, diamond, short rule: under titles.
@@ -519,7 +531,7 @@ TSharedRef<SWidget> Row(const FRow& R)
             [SNew(SOverlay)+SOverlay::Slot().Padding(2)[IconImage(R.IconBackground,36)]+SOverlay::Slot().Padding(2)[IconImage(R.Icon,36)]]];
     else if(R.Icon)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,14,0)[Icon(R.Icon,40)];
     auto Titles=SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight()[Text(R.Title,Font::Body(),R.TitleColor.A>0?R.TitleColor:R.bSelected?Color::Accent():Color::Label())];
+        +SVerticalBox::Slot().AutoHeight()[Text(R.Title,Font::Body(),R.TitleColor.A>0?R.TitleColor:R.bSelected?Color::Accent():Color::Label(),true)]; // wraps, never "…"
     if(!R.Subtitle.IsEmpty())Titles->AddSlot().AutoHeight().Padding(0,1,0,0)[Text(R.Subtitle,Font::Subhead(),Color::Tertiary())];
     Line->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Titles];
     if(R.Accessory)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[R.Accessory.ToSharedRef()];
@@ -647,7 +659,7 @@ TSharedRef<SWidget> Sheet(const FString& Title,const FString& Subtitle,TSharedRe
     TSharedRef<SWidget> Content=Body;
     if(bScroll)
     {
-        auto Scroll=SNew(SScrollBox).ScrollBarThickness(FVector2D(3,3))+SScrollBox::Slot().Padding(0,0,0,24)[Body];
+        auto Scroll=SNew(SScrollBox).Style(&FadeScrollStyle()).ScrollBarThickness(FVector2D(3,3))+SScrollBox::Slot().Padding(0,0,0,24)[Body];
         if(OutScroll)*OutScroll=Scroll;
         Content=Scroll;
     }

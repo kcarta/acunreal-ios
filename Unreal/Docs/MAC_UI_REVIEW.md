@@ -68,7 +68,7 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - iPhone HUD: no backing discs, violet joystick knob ring, one hotbar label size with short forms.
   - Login failures return straight to the launcher (reason in its status line) instead of the retail failure screen.
   - Inventory: short pack tabs (Main 1 2 …), caps burden with an amber meter over 66%, worn items head to feet.
-  - Still open from the review: fade masks at scroll edges, wrapping long worn item names, the world hover tag drawing over HUD text, retail channel colours in chat, the retail connect progress screen during a normal login.
+  - Follow-up (2026-12-02), closing the open items: fades at scroll edges; list rows wrap; the Mac draws the world hover name itself, clear of the HUD; chat channel colours eased toward parchment on a stronger wash; a launcher-style "Entering Dereth" page replaces the retail connect screen. New rules from the owner: no HUD text floats on the world (every string has an ink plate), and small text is acceptable only when high contrast and needed to fit.
 
 ## Validation (launcher and creator)
 

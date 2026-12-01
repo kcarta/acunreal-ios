@@ -171,7 +171,7 @@ void UACEMobileWidget::RebuildLog()
         K::ControlRadius,FMargin(12,0),false,K::Color::Card());
     auto Body=SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight()[Tabs]
-        +SVerticalBox::Slot().FillHeight(1).Padding(4,4)[SAssignNew(LogScroll,SScrollBox).ScrollBarThickness(FVector2D(3,3))
+        +SVerticalBox::Slot().FillHeight(1).Padding(4,4)[SAssignNew(LogScroll,SScrollBox).Style(&ACEMobileKit::FadeScrollStyle()).ScrollBarThickness(FVector2D(3,3))
             +SScrollBox::Slot()[SAssignNew(LogLines,SVerticalBox)]]
         +SVerticalBox::Slot().AutoHeight()[PhraseBox]
         +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SHorizontalBox)
@@ -198,7 +198,7 @@ void UACEMobileWidget::RefreshLogLines()
     for(const auto& Line:Feed)if(LogTabMatches(LogTab,Line.Type))Lines.Add(&Line);
     for(int32 I=FMath::Max(0,Lines.Num()-150);I<Lines.Num();++I)
         LogLines->AddSlot().AutoHeight().Padding(4,2)[SNew(STextBlock).Text(FText::FromString(Lines[I]->Text))
-            .Font(FCoreStyle::GetDefaultFontStyle("Regular",ACEMobile::IsDesktopUI()?17:16)).AutoWrapText(true).ColorAndOpacity(Lines[I]->Color)
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular",ACEMobile::IsDesktopUI()?17:16)).AutoWrapText(true).ColorAndOpacity(FMath::Lerp(Lines[I]->Color,FLinearColor(FColor(0xED,0xE4,0xCF)),.3f)) // retail hues, eased toward parchment
             .ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,ACEMobile::IsDesktopUI()?.8f:0.f))];
     if(AtEnd && LogScroll)LogScroll->ScrollToEnd();
 }
@@ -291,7 +291,7 @@ void UACEMobileWidget::RebuildDesktopLog()
             .BorderBackgroundColor_Lambda([this](){return FSlateColor(LogEntry && LogEntry->HasKeyboardFocus()?K::Color::Accent():K::Color::Parchment().CopyWithNewOpacity(.25f));})[SNew(SBox).HeightOverride(1.6f)]];
     auto Body=SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight()[Tabs]
-        +SVerticalBox::Slot().FillHeight(1).Padding(2,4)[SAssignNew(LogScroll,SScrollBox).ScrollBarThickness(FVector2D(5,5))
+        +SVerticalBox::Slot().FillHeight(1).Padding(2,4)[SAssignNew(LogScroll,SScrollBox).Style(&ACEMobileKit::FadeScrollStyle()).ScrollBarThickness(FVector2D(5,5))
             +SScrollBox::Slot()[SAssignNew(LogLines,SVerticalBox)]]
         +SVerticalBox::Slot().AutoHeight()[Entry];
     LogHost->SetContent(SNew(SScaleBox).Stretch(EStretch::ScaleToFit).Visibility(EVisibility::SelfHitTestInvisible)
@@ -301,7 +301,7 @@ void UACEMobileWidget::RebuildDesktopLog()
                 [SNew(SBox).WidthOverride(R.GetSize().X).HeightOverride(R.GetSize().Y)[SNew(STouchBlocker)
                     // No frame: the lines float over the world with shadows on an ink wash (55%)
                     // that keeps them readable over bright stone and grass.
-                    [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(FColor(0x07,0x09,0x0F,0x8C))).Padding(FMargin(12,8))[Body]]]]]]);
+                    [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(FColor(0x07,0x09,0x0F,0xC0))).Padding(FMargin(12,8))[Body]]]]]]);
     LogHost->SetVisibility(EVisibility::SelfHitTestInvisible);
     bLogDirty=true;RefreshLogLines();
 }

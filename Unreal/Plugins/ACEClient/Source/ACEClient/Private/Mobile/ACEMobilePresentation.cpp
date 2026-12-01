@@ -222,7 +222,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
     auto Dia=[&](FVector2D C,float H){return TArray<FVector2D>{C+FVector2D(0,-H),C+FVector2D(H,0),C+FVector2D(0,H),C+FVector2D(-H,0)};};
     auto DiaEdge=[&](FVector2D C,float H,FLinearColor Col,float W){TArray<FVector2D> P=Dia(C,H);const FVector2D Close=P[0];P.Add(Close);Lines(P,Col,W);};
     // Serif and small-caps text with a shadow, for names and labels over the world.
-    auto Styled=[&](FVector2D P,FVector2D Size,const FString& Value,bool bSerif,float Font,FLinearColor Color,bool Center)
+    auto Styled=[&](FVector2D P,FVector2D Size,const FString& Value,bool bSerif,float Font,FLinearColor Color,bool Center,bool bPlate=true)
     {
         if(Value.IsEmpty())return;
         FSlateFontInfo Info=bSerif?ACEMobileKit::Font::Serif(1,Font*Scale):FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(1,FMath::RoundToInt(Font*Scale)));
@@ -234,11 +234,24 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         if(E.X>Size.X && !bSerif){Info.LetterSpacing=40;E=Measure->Measure(D,Info)/Scale;} // tighten tracking, never shrink
         while(E.X>Size.X && D.Len()>3){D.LeftChopInline(D.EndsWith(TEXT("…"))?2:1);D+=TEXT("…");E=Measure->Measure(D,Info)/Scale;}
         const FVector2D Off(Center?(Size.X-E.X)*.5:0,(Size.Y-E.Y)*.5);
-        FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off+FVector2D(.8f,1.4f),{1,1}),D,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.9f*Color.A));
+        // Over the world, text sits on a tight ink plate; inside a control it doesn't need one.
+        if(bPlate)FSlateDrawElement::MakeBox(Out,Layer+2,Geo(P+Off-FVector2D(5,1.5f),E+FVector2D(10,3)),WhiteBrush,ESlateDrawEffect::None,FLinearColor(FColor(0x07,0x09,0x0F,0xC8)).CopyWithNewOpacity(.78f*Color.A));
+        else FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off+FVector2D(.8f,1.4f),{1,1}),D,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.9f*Color.A));
+        FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off,{1,1}),D,Info,ESlateDrawEffect::None,Color);
+    };
+    auto PlateText=[&](FVector2D P,FVector2D Size,const FString& Value,float Font,FLinearColor Color,bool Center=false)
+    {
+        if(Value.IsEmpty())return;
+        FSlateFontInfo Info=FCoreStyle::GetDefaultFontStyle("Regular",FMath::Max(1,FMath::RoundToInt(Font*Scale)));
+        auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+        FString D=Value;FVector2D E=Measure->Measure(D,Info)/Scale;
+        while(E.X>Size.X && D.Len()>3){D.LeftChopInline(D.EndsWith(TEXT("…"))?2:1);D+=TEXT("…");E=Measure->Measure(D,Info)/Scale;}
+        const FVector2D Off(Center?(Size.X-E.X)*.5:0,(Size.Y-E.Y)*.5);
+        FSlateDrawElement::MakeBox(Out,Layer+2,Geo(P+Off-FVector2D(5,1.5f),E+FVector2D(10,3)),WhiteBrush,ESlateDrawEffect::None,FLinearColor(FColor(0x07,0x09,0x0F,0xC8)).CopyWithNewOpacity(.78f*Color.A));
         FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off,{1,1}),D,Info,ESlateDrawEffect::None,Color);
     };
     auto Key=[&](FVector2D P,FVector2D S,const FString& Label,bool Active=false)
-    {Fill(P,S,Active?FLinearColor(FColor(0x6F,0x5B,0xEA,0x60)):FLinearColor(FColor(0x07,0x09,0x0F,0xEB)));Frame(P,S,Active?Accent:GoldLine);Styled(P+FVector2D(6,0),S-FVector2D(12,0),Label,false,12,White,true);};
+    {Fill(P,S,Active?FLinearColor(FColor(0x6F,0x5B,0xEA,0x60)):FLinearColor(FColor(0x07,0x09,0x0F,0xEB)));Frame(P,S,Active?Accent:GoldLine);Styled(P+FVector2D(6,0),S-FVector2D(12,0),Label,false,12,White,true,false);};
     auto Visual=[&](FName Name,FVector2D P,FVector2D Size)
     {
         if(const auto* V=ActionVisuals.Find(Name))
@@ -317,11 +330,11 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             if(!Recent.IsEmpty())
             {
                 const float Newest=float(Now-Recent.Last()->Time),BoxAlpha=Newest<8?1.f:float(1-(Newest-8)/2);
-                Fill({Box.Left,Box.Top},{Box.GetSize().X,8+22.f*Recent.Num()},FLinearColor(FColor(0x07,0x09,0x0F,0x40)).CopyWithNewOpacity(.25f*BoxAlpha));
                 for(int32 I=0;I<Recent.Num();++I)
                 {
                     const float Age=float(Now-Recent[I]->Time),Alpha=Age<8?1.f:float(1-(Age-8)/2);
-                    ShadowText({Box.Left+12,Box.Top+4+22.f*I},{Box.GetSize().X-24,22},Recent[I]->Text,14,Recent[I]->Color.CopyWithNewOpacity(Alpha));
+                    const FLinearColor C=FMath::Lerp(Recent[I]->Color,Parch,.3f);
+                    PlateText({Box.Left+12,Box.Top+4+24.f*I},{Box.GetSize().X-24,22},Recent[I]->Text,14,FLinearColor(C.R,C.G,C.B,Alpha));
                 }
             }
         }
@@ -420,7 +433,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 const float S=Rect.GetSize().Y/64.f;
                 Fill(KeyP,Rect.GetSize(),Active?FLinearColor(FColor(0x6F,0x5B,0xEA,0x60)):Ink);Frame(KeyP,Rect.GetSize(),Active?Accent:Border,Active?2.f:1.3f);
                 Lines({Aim+FVector2D(-Side*6,-10)*S,Aim+FVector2D(Side*6,0)*S,Aim+FVector2D(-Side*6,10)*S},White,2.5f*S);
-                Styled(KeyP+FVector2D(Content.Label.Left,Content.Label.Top),Content.Label.GetSize(),TEXT("Turn"),false,Content.Font*.8f,White,true);
+                Styled(KeyP+FVector2D(Content.Label.Left,Content.Label.Top),Content.Label.GetSize(),TEXT("Turn"),false,Content.Font*.8f,White,true,false);
             }
             continue;
         }
@@ -453,7 +466,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 if(bAutoRunLocked)
                 {
                     Circle(Center,Radius+6,Accent,3);
-                    Text(Center-FVector2D(Radius+40,Radius+30),{C.Size+80,24},TEXT("Auto-run — touch to stop"),13,Accent);
+                    PlateText(Center-FVector2D(Radius+40,Radius+30),{C.Size+80,24},TEXT("Auto-run — touch to stop"),13,Accent,true);
                 }
             }
             continue;
@@ -494,7 +507,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         // Hotkey labels: one size across the bar; long names get their short form.
         FString Label=V?V->Label:C.Action.ToString();
         if(Square){if(Label.StartsWith(TEXT("Previous")))Label=TEXT("Prev");else if(Label.Len()>6)Label=Label.Left(5);}
-        if(Labelled)Styled(P+FVector2D(C.Size*.06f,C.Size*.6f),FVector2D(C.Size*.88f,C.Size*.24f),Label,false,Square?9.f:FMath::Max(11.f,11.f*S*.75f),White,true);
+        if(Labelled)Styled(P+FVector2D(C.Size*.06f,C.Size*.6f),FVector2D(C.Size*.88f,C.Size*.24f),Label,false,Square?9.f:FMath::Max(11.f,11.f*S*.75f),White,true,false);
         if(V && !V->Badge.IsEmpty())Text(IconP,{IconSize.X,12*S},V->Badge,FMath::RoundToInt(10*S),White,false);
         // Attack power fills a ring inside the Attack button while it is held.
         if(C.Action=="Attack" && Held)if(const auto* B=PC?PC->GetActionDeckBinder():nullptr)if(B->bCombatPowerCharging)
@@ -519,8 +532,8 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 Fill({R.Left,R.Top},R.GetSize(),Ink);Frame({R.Left,R.Top},R.GetSize(),Chosen?Accent:GoldLine,Chosen?2.f:1.3f);
                 if(const auto* Icon=SpellIcons.FindRef(Row[K]).Get())ImageInBox({R.Left+5,R.Top+5},R.GetSize()-FVector2D(10,10),const_cast<UTexture2D*>(Icon));
             }
-            if(Row.IsEmpty())Text({SpellRowRect(0).Left,SpellRowRect(0).Top},{300,52},TEXT("Spell tab is empty"),14,White,false);
-            else Text({SpellRowRect(0).Left,SpellRowRect(0).Top-20},{300,18},FString::Printf(TEXT("Tab %d — swipe for more"),Client->GetActiveSpellBar()+1),12,White,false);
+            if(Row.IsEmpty())PlateText({SpellRowRect(0).Left,SpellRowRect(0).Top},{300,52},TEXT("Spell tab is empty"),14,White);
+            else PlateText({SpellRowRect(0).Left,SpellRowRect(0).Top-22},{300,18},FString::Printf(TEXT("Tab %d — swipe for more"),Client->GetActiveSpellBar()+1),12,White);
         }
         // After a page change the page name shows above the row for a moment.
         if(Settings && FPlatformTime::Seconds()-HotkeyPagedAt<1.4)
@@ -556,7 +569,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             Fill({0,0},{E,float(ViewSize.Y)},Edge);Fill({float(ViewSize.X)-E,0},{E,float(ViewSize.Y)},Edge);
             const FSlateRect H=HealChipRect();
             Fill({H.Left,H.Top},H.GetSize(),FLinearColor(FColor(0x5A,0x12,0x10,0xF0)));Frame({H.Left,H.Top},H.GetSize(),FLinearColor(FColor(0xE0,0x60,0x5A)),1.5f);
-            Styled({H.Left,H.Top},H.GetSize(),TEXT("Heal"),false,12,White,true);
+            Styled({H.Left,H.Top},H.GetSize(),TEXT("Heal"),false,12,White,true,false);
         }
         // Buff strip under the vitals: the six buffs that run out soonest. Under a
         // minute they pulse. Tap it for the Buffs sheet.
@@ -583,6 +596,6 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
     const double TapAge=FPlatformTime::Seconds()-TapRingTime;
     if(!bEditing && TapAge>=0 && TapAge<.35)
     {const float T=float(TapAge/.35);Circle(TapRingPoint,12+34*T,Accent.CopyWithNewOpacity(1-T),3);}
-    if(bEditing)Text({12,ViewSize.Y-40},{ViewSize.X-24,32},TEXT("Drag to move. Tap a control to rebind or resize. Controls cannot overlap."),16);
+    if(bEditing)PlateText({12,ViewSize.Y-40},{ViewSize.X-24,32},TEXT("Drag to move. Tap a control to rebind or resize. Controls cannot overlap."),16,White,true);
     return Layer+4;
 }

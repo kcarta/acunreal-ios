@@ -532,7 +532,7 @@ TSharedRef<SWidget> UACEMobileWidget::DesktopSidebar()
             List->AddSlot().AutoHeight().Padding(8,0)[Item];
         }
     }
-    return SNew(SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(0,8,0,16)[List];
+    return SNew(SScrollBox).Style(&K::FadeScrollStyle()).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(0,8,0,16)[List];
 }
 
 void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TFunction<void()> OnClose,TSharedPtr<SWidget> Accessory,bool bWide,bool bModal,bool bAlert,bool bScroll,bool bForm)
@@ -550,7 +550,7 @@ void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subt
     TSharedPtr<SScrollBox> NewScroll;
     if(bScroll)
     {
-        NewScroll=SNew(SScrollBox).ScrollBarThickness(FVector2D(6,6))+SScrollBox::Slot().Padding(0,0,0,24)[Body];
+        NewScroll=SNew(SScrollBox).Style(&K::FadeScrollStyle()).ScrollBarThickness(FVector2D(6,6))+SScrollBox::Slot().Padding(0,0,0,24)[Body];
         if(KeepOffset>0)NewScroll->SetScrollOffset(KeepOffset);
         Content=NewScroll.ToSharedRef();
     }
@@ -763,7 +763,8 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
     };
     auto Shown=[](const FString& Value,int32 Kind){FString D=K::KeyGlyphs(Value);if(Kind==3)D.ToUpperInline();return D;};
     auto Measure=[&](const FString& Value,int32 Kind,float Font){return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Shown(Value,Kind),FontOf(Kind,Font))/Scale;};
-    // Text: 0 = left, 1 = centre, 2 = right; a soft shadow keeps it readable on any ground.
+    // Text: 0 = left, 1 = centre, 2 = right. Over the world (bPlate) it sits on a tight ink plate:
+    // no HUD text floats on the 3D world, which can be any colour behind it.
     auto Text=[&](FVector2D P,FVector2D Size,const FString& Value,int32 Kind,float Font,FLinearColor Color,int32 Align=0,bool Shadow=true)
     {
         if(Value.IsEmpty())return;
@@ -774,8 +775,9 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
         const FVector2D Off(Align==1?(Size.X-Extent.X)*.5:Align==2?Size.X-Extent.X:0,(Size.Y-Extent.Y)*.5);
         if(Shadow)
         {
-            FSlateDrawElement::MakeText(Out,Layer+4+Lift,Geo(P+Off+FVector2D(0,1*Pt),{1,1}),Display,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.85f*Color.A));
-            FSlateDrawElement::MakeText(Out,Layer+4+Lift,Geo(P+Off+FVector2D(1*Pt,1.5f*Pt),{1,1}),Display,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.45f*Color.A));
+            // The plate: 4 pt either side, 1 pt above and below, at 78% ink.
+            const float PadX=(Kind==3?5.f:4.f)*Pt,PadY=1.f*Pt;
+            FSlateDrawElement::MakeBox(Out,Layer+3+Lift,Geo(P+Off-FVector2D(PadX,PadY),Extent+FVector2D(2*PadX,2*PadY)),White,ESlateDrawEffect::None,FLinearColor(FColor(0x07,0x09,0x0F,0xC8)).CopyWithNewOpacity(.78f*Color.A));
         }
         FSlateDrawElement::MakeText(Out,Layer+5+Lift,Geo(P+Off,{1,1}),Display,Info,ESlateDrawEffect::None,Color);
     };
@@ -1021,6 +1023,21 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
             const float W=float(Measure(Line,3,8.5f).X),CX=float(View.X)*.5f,Y=First.Top-46*Pt;
             Text({CX-W*.5f-4*Pt,Y},{W+8*Pt,16*Pt},Line,3,8.5f,DkGold,1);
             Fill({CX-W*.5f-60*Pt,Y+8*Pt},{44*Pt,1*Pt},DkGoldLine);Fill({CX+W*.5f+16*Pt,Y+8*Pt},{44*Pt,1*Pt},DkGoldLine);
+        }
+    }
+    // ---- The name of what the pointer is over in the world, on a plate beside the pointer,
+    // kept clear of the HUD blocks (the retail tooltip is not used in this interface).
+    if(PC && DesktopHoverName.IsNone() && Panel.IsNone() && DesktopHover.X>=0)
+    {
+        const FString Name=PC->GetWorldHoverName();
+        if(!Name.IsEmpty())
+        {
+            const FVector2D Size=Measure(Name,2,16)+FVector2D(4*Pt,2*Pt);
+            FVector2D P=DesktopHover+FVector2D(16*Pt,20*Pt);
+            P.X=FMath::Min(P.X,View.X-Size.X-12*Pt);if(P.Y+Size.Y>View.Y-12*Pt)P.Y=DesktopHover.Y-Size.Y-12*Pt;
+            for(const FSlateRect& Avoid:{DesktopVitalsRect(),DesktopTargetRect(),FSlateRect(DesktopRadarCenter()-FVector2D(DkRadar,DkRadar),DesktopRadarCenter()+FVector2D(DkRadar,DkRadar)+FVector2D(0,30*Pt))})
+                if(FSlateRect::DoRectanglesIntersect(FSlateRect(P.X,P.Y,P.X+Size.X,P.Y+Size.Y),Avoid))P.Y=Avoid.Bottom+10*Pt;
+            Text(P,Size,Name,2,16,DkWhite,0);
         }
     }
     // ---- Help tag after 0.6 s over a HUD element (Apple: verb first, with the shortcut)

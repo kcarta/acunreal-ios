@@ -69,11 +69,13 @@ bool UACEMobileWidget::WantsLauncher()const
 {
     if(!Client)return false;
     const auto State=Client->GetSessionState();
-    if(State!=EACESessionState::Disconnected && State!=EACESessionState::Failed)return false;
     const auto* L=Lobby();
-    // The retail lobby must have built its fields (the launcher drives them); its connect
-    // screen (title art and progress vials) shows on its own from Launch to character select.
-    return L && L->IsDefaultLayoutBuilt() && L->bLoginSettingsLoaded && !L->IsConnectScreenVisible();
+    if(!L || !L->IsDefaultLayoutBuilt() || !L->bLoginSettingsLoaded)return false;
+    // While connecting, the launcher shows its own "Entering Dereth" page over the retail
+    // connect screen (which keeps running underneath and drives the progress), until the
+    // character list takes over.
+    if(L->IsConnectScreenVisible())return State!=EACESessionState::CharacterSelect && State!=EACESessionState::EnteringWorld && State!=EACESessionState::InWorld;
+    return State==EACESessionState::Disconnected || State==EACESessionState::Failed;
 }
 
 void UACEMobileWidget::UpdateLauncher()
@@ -89,7 +91,8 @@ void UACEMobileWidget::UpdateLauncher()
     // and once the retail art (backdrop, crest) has been decoded from the DAT.
     auto* Dat=GetGameInstance()->GetSubsystem<UACEDatSubsystem>();
     const bool HasArt=Dat && Dat->IsDatReady() && ACELobbyArt::Load(Dat);
-    const uint64 Key=HashCombine(RefreshKeyLauncher(Panel),GetTypeHash(HasArt));
+    const auto* Lb=Lobby();
+    const uint64 Key=HashCombine(HashCombine(RefreshKeyLauncher(Panel),GetTypeHash(HasArt)),GetTypeHash(Lb && Lb->IsConnectScreenVisible()));
     if(Key && Key!=KitRefreshKey){const bool First=KitRefreshKey==0;KitRefreshKey=Key;if(!First)BuildPanel();}
     // The lobby reports progress and problems in its status line; show it when it changes.
     if(auto* L=Lobby())if(L->StatusText)
@@ -138,6 +141,33 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildLauncherPage(FName Page,FString& Subt
     // ------------------------------------------------ Play: the title screen's own column
     // (accounts as names, Enter Dereth, status). ShowLauncherScreen places the wordmark,
     // the world line and the navigation around it.
+    if(Page=="Launcher" && L->IsConnectScreenVisible())
+    {
+        // Entering Dereth: the retail connect screen's progress, drawn in the launcher's style.
+        const auto* World=Profile.SelectedServer();
+        TWeakObjectPtr<UACELoginWidget> Weak(L);
+        Body->AddSlot().AutoHeight()[K::CapsText(TEXT("Entering Dereth"),K::Color::Tertiary(),11)];
+        Body->AddSlot().AutoHeight().Padding(0,6,0,0)[SNew(STextBlock).Font(K::Font::Serif(1,Desktop?40.f:28.f)).ColorAndOpacity(K::Color::Label()).AutoWrapText(true)
+            .Text_Lambda([Weak](){auto* W=Weak.Get();return W && W->ConnectLabel?W->ConnectLabel->GetText():FText::GetEmpty();})];
+        Body->AddSlot().AutoHeight().Padding(0,4,0,0)[SNew(STextBlock).Font(K::Font::Italic(Desktop?20.f:16.f)).ColorAndOpacity(K::Color::Secondary()).AutoWrapText(true)
+            .Text_Lambda([Weak,Where=World?FString::Printf(TEXT("%s · %s"),*World->Name,*World->Host):FString()](){auto* W=Weak.Get();const FText D=W && W->ConnectDetail?W->ConnectDetail->GetText():FText::GetEmpty();
+                return D.IsEmpty()?FText::FromString(Where):D;})];
+        // Two meters, as the retail vials: the connection, then the update check.
+        const float MeterW=Desktop?520.f:360.f;
+        auto Meter=[&](const TCHAR* Label,bool bUpdate)
+        {
+            Body->AddSlot().AutoHeight().Padding(0,Desktop?26.f:16.f,0,6)[K::CapsText(Label,K::Color::Tertiary(),10)];
+            Body->AddSlot().AutoHeight().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(MeterW).HeightOverride(6)[SNew(SOverlay)
+                +SOverlay::Slot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(K::Color::Parchment().CopyWithNewOpacity(.18f))]
+                +SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride_Lambda([Weak,bUpdate,MeterW](){auto* W=Weak.Get();return FOptionalSize(MeterW*FMath::Clamp(W?(bUpdate?W->UpdateVialFill:W->ConnectFill):0.f,0.f,1.f));})
+                    [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(bUpdate?K::Color::Gold():K::Color::Accent())]]]];
+        };
+        Meter(TEXT("Connection"),false);
+        Meter(TEXT("Game update"),true);
+        Body->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0,Desktop?28.f:14.f,0,0)[K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?48.f:60.f).VAlign(VAlign_Center)
+            [K::CapsText(TEXT("Cancel"),K::Color::Accent(),11)],[Weak](){if(auto* W=Weak.Get())W->RunAction(TEXT("cancelconnect"));},nullptr,0,false)];
+        return Body;
+    }
     if(Page=="Launcher")
     {
         const auto* World=Profile.SelectedServer();
@@ -414,8 +444,10 @@ void UACEMobileWidget::ShowLauncherScreen(const FString& Title,const FString& Su
         Overlay->AddSlot()[SNew(SImage).Image(&Art->Vignette)];
     }
     Overlay->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.02f,0.03f,0.05f,Home?.45f:.62f))];
-    // Navigation as words in small capitals.
+    // Navigation as words in small capitals (hidden while connecting: nothing to change mid-login).
+    const bool Connecting=L && L->IsConnectScreenVisible();
     auto Nav=SNew(SHorizontalBox);
+    Nav->SetVisibility(Connecting?EVisibility::Hidden:EVisibility::Visible);
     auto Link=[&](const FString& Label,TFunction<void()> Run)
     {Nav->AddSlot().AutoWidth().Padding(0,0,Desktop?36.f:22.f,0)[K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?44.f:60.f).VAlign(VAlign_Center)[K::CapsText(Label,K::Color::Accent(),11)],MoveTemp(Run),nullptr,0,false)];};
     Link(TEXT("Worlds"),[this](){OpenPanel("Launcher");OpenPanel("Worlds");});
@@ -427,7 +459,7 @@ void UACEMobileWidget::ShowLauncherScreen(const FString& Title,const FString& Su
 #endif
     // The world line: a gold diamond, name, type and address, and Change. On the iPhone the
     // address and Change take a second line, so the column stays narrow.
-    auto Change=K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?40.f:60.f).VAlign(VAlign_Center)[K::CapsText(TEXT("Change"),K::Color::Accent(),11)],[this](){OpenPanel("Launcher");OpenPanel("Worlds");},nullptr,0,false);
+    auto Change=Connecting?SNullWidget::NullWidget:K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?40.f:60.f).VAlign(VAlign_Center)[K::CapsText(TEXT("Change"),K::Color::Accent(),11)],[this](){OpenPanel("Launcher");OpenPanel("Worlds");},nullptr,0,false);
     const FString WorldName=World?FString::Printf(TEXT("%s · %s"),*World->Name,World->bGDLE?TEXT("GDLE"):TEXT("ACE")):FString(TEXT("No world chosen"));
     TSharedRef<SWidget> WorldLine=SNullWidget::NullWidget;
     if(Desktop)WorldLine=SNew(SHorizontalBox)
@@ -484,7 +516,7 @@ void UACEMobileWidget::ShowLauncherScreen(const FString& Title,const FString& Su
         }
         const int32 Motion=PendingSheetMotion;PendingSheetMotion=0;
         const float KeepOffset=Motion==0 && SheetScrollPage==Panel && SheetScroll.IsValid()?SheetScroll.Pin()->GetScrollOffset():0.f;
-        TSharedPtr<SScrollBox> Scroll=SNew(SScrollBox).ScrollBarThickness(FVector2D(3,3))+SScrollBox::Slot().Padding(0,0,10,24)[Body];
+        TSharedPtr<SScrollBox> Scroll=SNew(SScrollBox).Style(&K::FadeScrollStyle()).ScrollBarThickness(FVector2D(3,3))+SScrollBox::Slot().Padding(0,0,10,24)[Body];
         if(KeepOffset>0)Scroll->SetScrollOffset(KeepOffset);
         SheetScroll=Scroll;SheetScrollPage=Panel;
         const float ColumnW=Desktop?FMath::Min(780.f,float(View.X)*.48f):FMath::Min(560.f,float(View.X)-Inset.Left-Inset.Right-2*Margin-300.f);

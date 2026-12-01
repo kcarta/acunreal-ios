@@ -45,6 +45,11 @@ The interface follows the "codex" concept (2026-12): it breaks with the iOS-kit 
 - **Budget, not disabled:** a choice blocked by points or credits stays in Tertiary with its cost in amber; Disabled grey is only for things that can never be chosen.
 - **Touch targets:** 44 pt everywhere: 48 units on the Mac, 60 on the iPhone (about 0.73 pt per unit). Small marks keep a full-size hit area.
 - **iPhone type:** the kit sizes text one step up on the iPhone (x1.2, small capitals x1.34), so labels are at least 11 pt and running text about 13–15 pt. Labels never shrink to fit: long ones get a short form ("Prev").
+- **No text floats on the world.** Every HUD string over the 3D world sits on a tight ink plate (about 78% ink, 4 pt either side, 1 pt above and below), because the world can be any colour behind it. Text inside a control (a slot, a diamond, a window) needs none. Chat sits on a 75% ink wash; its retail channel colours are eased 30% toward parchment.
+- **Small text is allowed** below Apple's sizes only when it is high contrast against its background (including the world, hence the plates) and smaller type is what keeps it from overlapping or crowding its bounds.
+- **Scroll edges fade** into ink where there is more to scroll (`ACEMobileKit::FadeScrollStyle`); list rows wrap long names instead of cutting them with "…".
+- **Entering Dereth:** while connecting, the launcher shows its own page (status, the connection and update meters, Cancel) over the retail connect screen, which keeps running underneath and supplies the progress. Failures return to Play with the reason.
+- **World hover name (Mac):** drawn by the HUD on a plate beside the pointer and kept clear of the vitals, target and radar; the retail tooltip is not used in this interface.
 - **Placeholders** are our own Tertiary italics, smaller than typed text, over a violet underline (the engine's hint text is about 2.8:1).
 - **Hairlines:** at least one point (1.6 units on the Mac, 1.3 on the iPhone), so they survive scaling.
 
