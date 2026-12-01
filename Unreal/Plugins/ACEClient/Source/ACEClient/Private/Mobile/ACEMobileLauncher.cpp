@@ -183,7 +183,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildLauncherPage(FName Page,FString& Subt
         const bool CanPlay=World && !Profile.SelectedAccountId.IsEmpty();
         auto Enter=SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).MinDesiredWidth(Desktop?300.f:0.f)[K::Button(CanPlay?TEXT("Enter Dereth"):World?TEXT("Add an account"):TEXT("Choose a world"),[this](){LauncherPlay();},K::EButton::Primary,true,Desktop?64.f:56.f)]];
-        if(Desktop)Enter->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(26,0,0,0)[K::CapsText(TEXT("Return"),K::Color::Tertiary(),11)];
+        if(Desktop)Enter->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(22,0,0,0)[K::Text(TEXT("or press Return"),K::Font::Italic(19),K::Color::Tertiary())];
         Body->AddSlot().AutoHeight().Padding(0,Desktop?40.f:18.f,0,0)[Enter];
         if(!Status.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,14,0,0)[K::Text(Status,K::Font::Italic(Desktop?19.f:16.f),K::Color::Warning(),true)];
         return Body;
@@ -417,7 +417,7 @@ void UACEMobileWidget::ShowLauncherScreen(const FString& Title,const FString& Su
     // Navigation as words in small capitals.
     auto Nav=SNew(SHorizontalBox);
     auto Link=[&](const FString& Label,TFunction<void()> Run)
-    {Nav->AddSlot().AutoWidth().Padding(0,0,Desktop?36.f:26.f,0)[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[K::CapsText(Label,K::Color::Secondary(),11)],MoveTemp(Run),nullptr,0,false)];};
+    {Nav->AddSlot().AutoWidth().Padding(0,0,Desktop?36.f:22.f,0)[K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?44.f:60.f).VAlign(VAlign_Center)[K::CapsText(Label,K::Color::Accent(),11)],MoveTemp(Run),nullptr,0,false)];};
     Link(TEXT("Worlds"),[this](){OpenPanel("Launcher");OpenPanel("Worlds");});
     Link(TEXT("Game files"),[this](){OpenPanel("Launcher");OpenPanel("Game files");});
 #if !PLATFORM_IOS && !PLATFORM_ANDROID
@@ -425,11 +425,22 @@ void UACEMobileWidget::ShowLauncherScreen(const FString& Title,const FString& Su
     if(auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>())if(!Host->Plugins.IsEmpty())Link(TEXT("Plugins"),[this](){OpenPanel("Launcher");OpenPanel("Plugins");});
     if(L)Link(TEXT("Quit"),[L](){L->RunAction(TEXT("quit"));});
 #endif
-    // The world line: a gold diamond, name, type and address, and Change.
-    auto WorldLine=SNew(SHorizontalBox)
+    // The world line: a gold diamond, name, type and address, and Change. On the iPhone the
+    // address and Change take a second line, so the column stays narrow.
+    auto Change=K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?40.f:60.f).VAlign(VAlign_Center)[K::CapsText(TEXT("Change"),K::Color::Accent(),11)],[this](){OpenPanel("Launcher");OpenPanel("Worlds");},nullptr,0,false);
+    const FString WorldName=World?FString::Printf(TEXT("%s · %s"),*World->Name,World->bGDLE?TEXT("GDLE"):TEXT("ACE")):FString(TEXT("No world chosen"));
+    TSharedRef<SWidget> WorldLine=SNullWidget::NullWidget;
+    if(Desktop)WorldLine=SNew(SHorizontalBox)
         +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[K::Diamond(6,World?K::Color::Gold():K::Color::Tertiary())]
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(World?FString::Printf(TEXT("%s · %s · %s"),*World->Name,World->bGDLE?TEXT("GDLE"):TEXT("ACE"),*World->Host):FString(TEXT("No world chosen")),K::Color::Secondary(),11)]
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16,0,0,0)[K::Pressable(SNew(SBox).MinDesiredHeight(40).VAlign(VAlign_Center)[K::CapsText(TEXT("Change"),K::Color::Accent(),11)],[this](){OpenPanel("Launcher");OpenPanel("Worlds");},nullptr,0,false)];
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(World?WorldName+TEXT(" · ")+World->Host:WorldName,K::Color::Secondary(),11)]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16,0,0,0)[Change];
+    else WorldLine=SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[K::Diamond(6,World?K::Color::Gold():K::Color::Tertiary())]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(WorldName,K::Color::Secondary(),11)]]
+        +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16,0,16,0)[World?K::CapsText(World->Host,K::Color::Tertiary(),10):SNullWidget::NullWidget]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Change]];
     // The wordmark: serif, two lines, over a gold ornament.
     const float Mark=Desktop?(Home?118.f:76.f):(Home?54.f:34.f);
     auto Wordmark=SNew(SVerticalBox)

@@ -85,7 +85,7 @@ public:
     /** As large as the box allows, leaving room for the value labels beside the corners. */
     float Radius(const FGeometry& G)const
     {
-        const FVector2D S=G.GetLocalSize();const float LabelW=float(FMath::Clamp(S.X*.2,90.0,170.0));
+        const FVector2D S=G.GetLocalSize();const float LabelW=float(FMath::Clamp(S.X*.22,110.0,190.0));
         return FMath::Max(40.f,FMath::Min(float(S.Y*.5)-18.f,(float(S.X*.5)-LabelW-14.f)/.87f));
     }
     FVector2D Dir(int32 I)const{const float A=FMath::DegreesToRadians(-90.f+60.f*I);return FVector2D(FMath::Cos(A),FMath::Sin(A));}
@@ -119,15 +119,16 @@ public:
         {
             // Handle: a violet diamond with an ink heart (parchment while dragged, faint when locked).
             const bool Lock=Locked && Locked(I);
-            const FVector2D P=Shape[I];const float Hs=Desktop?19.f:13.f,Edge=Desktop?4.f:3.f;
+            const FVector2D P=Shape[I];const float Hs=Desktop?19.f:17.f,Edge=Desktop?4.f:3.5f;
             const FLinearColor HandleColor=Drag==I?K::Color::Label():Lock?K::Color::Disabled():K::Color::Accent();
             Diamond(Out,Layer+3,G,P,Hs,HandleColor.ToFColor(true));
             Diamond(Out,Layer+4,G,P,Hs-Edge,Drag==I?K::Color::Accent().ToFColor(true):K::Color::Ink().ToFColor(true));
             // The value and name beside the rim corner (to the right of the top and bottom ones).
             const FVector2D D=Dir(I),Rim=Point(G,I,100);
             const FString Num=FString::FromInt(Get(I)),Name=FString(AttributeNames[I]).ToUpper()+(Lock?TEXT(" · LOCKED"):TEXT(""));
+            // (Values sit beyond the rim with room for the handle when a value is 100.)
             const FVector2D NS=Measure->Measure(Num,NumFont),MS=Measure->Measure(Name,NameFont);
-            const float Gap=Desktop?26.f:16.f;
+            const float Gap=(Desktop?19.f:17.f)+(Desktop?18.f:12.f);
             const bool Left=D.X<-.2;
             auto X=[&](const FVector2D& Sz){return float(Left?Rim.X-Gap-Sz.X:Rim.X+Gap);};
             const float Hgt=float(NS.Y*.8+MS.Y);
@@ -180,8 +181,9 @@ private:
 /** Round colour swatch; a gold ring marks the current colour. */
 TSharedRef<SWidget> Swatch(FColor Color,bool bSelected,TFunction<void()> OnTap)
 {
-    auto Brush=MakeShared<FSlateRoundedBoxBrush>(FLinearColor(Color.WithAlpha(255)),15.f,bSelected?K::Color::Gold():FLinearColor(1,1,1,.16f),bSelected?2.5f:1.f,FVector2f(30,30));
-    return K::Pressable(SNew(SBox).WidthOverride(42).HeightOverride(44).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SImage).Image_Lambda([Brush](){return &Brush.Get();})],MoveTemp(OnTap),nullptr,0,false);
+    auto Brush=MakeShared<FSlateRoundedBoxBrush>(FLinearColor(Color.WithAlpha(255)),2.f,bSelected?K::Color::Accent():FLinearColor(FColor(0xED,0xE4,0xCF,0x59)),bSelected?3.f:1.3f,FVector2f(30,30));
+    const float Hit=ACEMobile::IsDesktopUI()?48.f:60.f;
+    return K::Pressable(SNew(SBox).WidthOverride(Hit).HeightOverride(Hit).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SImage).Image_Lambda([Brush](){return &Brush.Get();})],MoveTemp(OnTap),nullptr,0,false);
 }
 /** Words in a row, the chosen one underlined in violet (Male / Female, Face / Full body). */
 TSharedRef<SWidget> Words(const TArray<FString>& Items,int32 Selected,TFunction<void(int32)> Pick,float Size=12.f)
@@ -190,20 +192,29 @@ TSharedRef<SWidget> Words(const TArray<FString>& Items,int32 Selected,TFunction<
     for(int32 I=0;I<Items.Num();++I)
     {
         const bool On=I==Selected;
-        Row->AddSlot().AutoWidth().Padding(0,0,28,0)[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[SNew(SVerticalBox)
-            +SVerticalBox::Slot().AutoHeight()[K::CapsText(Items[I],On?K::Color::Label():K::Color::Tertiary(),Size)]
+        Row->AddSlot().AutoWidth().Padding(0,0,28,0)[K::Pressable(SNew(SBox).MinDesiredHeight(ACEMobile::IsDesktopUI()?48.f:60.f).VAlign(VAlign_Center)[SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight()[K::CapsText(Items[I],On?K::Color::Label():K::Color::Accent(),Size)]
             +SVerticalBox::Slot().AutoHeight().Padding(0,6,0,0)[K::Hairline(On?K::Color::Accent():FLinearColor::Transparent,2)]],[Pick,I](){Pick(I);},nullptr,0,false)];
     }
     return Row;
 }
 /** A choice as a serif name, with the gold diamond when chosen and an optional italic note. */
+/** "OlthoiAcid" -> "Olthoi Acid": some DAT names run words together. */
+FString Display(const FString& Raw)
+{
+    FString Out;
+    for(int32 I=0;I<Raw.Len();++I){if(I>0 && FChar::IsUpper(Raw[I]) && FChar::IsLower(Raw[I-1]))Out+=TEXT(" ");Out.AppendChar(Raw[I]);}
+    return Out;
+}
 TSharedRef<SWidget> Choice(const FString& Name,bool bOn,float Size,TFunction<void()> Pick,const FString& Note=FString())
 {
+    // One of a list: the chosen one in Label with a violet diamond (the selection mark).
     auto Line=SNew(SHorizontalBox)
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[SNew(SBox).WidthOverride(12).HAlign(HAlign_Center)[bOn?K::Diamond(7,K::Color::Gold()):SNullWidget::NullWidget]]
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::Text(Name,K::Font::Serif(1,Size),bOn?K::Color::Label():K::Color::Secondary())];
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[SNew(SBox).WidthOverride(12).HAlign(HAlign_Center)[bOn?K::Diamond(7,K::Color::Accent()):SNullWidget::NullWidget]]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::Text(Display(Name),K::Font::Serif(1,Size),bOn?K::Color::Label():K::Color::Secondary())];
     if(!Note.IsEmpty())Line->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(14,2,0,0)[K::Text(Note,K::Font::Italic(Size*.68f),K::Color::Tertiary())];
-    return K::Pressable(SNew(SBox).MinDesiredHeight(Size*1.9f).VAlign(VAlign_Center)[Line],MoveTemp(Pick),nullptr,0,false);
+    // 44 pt targets: 48 units on the Mac, 60 on the iPhone (about 0.73 pt per unit).
+    return K::Pressable(SNew(SBox).MinDesiredHeight(FMath::Max(ACEMobile::IsDesktopUI()?48.f:60.f,Size*1.9f)).VAlign(VAlign_Center)[Line],MoveTemp(Pick),nullptr,0,false);
 }
 }
 
@@ -261,17 +272,22 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
             for(int32 I=0;I<SexIds.Num();++I){Labels.Add(H->Sexes[SexIds[I]].Name);if(SexIds[I]==Sel.Sex)Current=I;}
             if(Labels.Num()>1)Body->AddSlot().AutoHeight()[Words(Labels,Current,[this,SexIds](int32 I){Creation->SelectSex(SexIds[I]);BuildPanel();})];
         }
+        if(H && !Desktop)
+        {
+            FString Home;for(uint32 S:H->PrimaryStarts)if(Model.StartAreas.IsValidIndex(S)){Home=Model.StartAreas[S];break;}
+            Body->AddSlot().AutoHeight().Padding(0,0,0,4)[K::Text(FString::Printf(TEXT("%d attribute points, %d skill credits%s."),H->AttributeCredits,H->SkillCredits,Home.IsEmpty()?TEXT(""):*(TEXT(", home ")+Home)),K::Font::Italic(16),K::Color::Secondary(),true)];
+        }
         Body->AddSlot().AutoHeight().Padding(0,6,0,10)[K::Hairline(K::Color::Separator(),1)];
         TArray<uint32> Ids;Model.Heritages.GetKeys(Ids);Ids.Sort();
-        const int32 Cols=2;
+        const int32 Cols=Desktop?2:3;
         auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(0,0,16,0));
         for(int32 I=0;I<Ids.Num();++I)
         {
             const uint32 Id=Ids[I];
-            Grid->AddSlot(I%Cols,I/Cols)[SNew(SBox).MinDesiredWidth(Desktop?420.f:280.f)[Choice(Model.Heritages[Id].Name,Id==Sel.Heritage,Desktop?30.f:21.f,[this,Id](){Creation->SelectHeritage(Id);BuildPanel();})]];
+            Grid->AddSlot(I%Cols,I/Cols)[SNew(SBox).MinDesiredWidth(Desktop?420.f:230.f)[Choice(Model.Heritages[Id].Name,Id==Sel.Heritage,Desktop?30.f:21.f,[this,Id](){Creation->SelectHeritage(Id);BuildPanel();})]];
         }
         Body->AddSlot().AutoHeight().HAlign(HAlign_Left)[Grid];
-        if(H)
+        if(H && Desktop)
         {
             FString Home;for(uint32 S:H->PrimaryStarts)if(Model.StartAreas.IsValidIndex(S)){Home=Model.StartAreas[S];break;}
             Note(FString::Printf(TEXT("%s begin with %d attribute points and %d skill credits%s."),*H->Name,H->AttributeCredits,H->SkillCredits,Home.IsEmpty()?TEXT(""):*(TEXT(", at home in ")+Home)));
@@ -295,7 +311,7 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
     if(CreationTab==2)
     {
         // The web on the left; over-allocation, locks and the hint beside it.
-        auto Web=SNew(SAttributeWeb).Size(Desktop?FVector2D(900,760):FVector2D(520,380));
+        auto Web=SNew(SAttributeWeb).Size(Desktop?FVector2D(900,760):FVector2D(480,380));
         Web->Get=[this](int32 I){return Creation?Creation->Selection.Attributes[I]:10;};
         Web->Set=[this](int32 I,int32 V){if(Creation)Creation->SetAttribute(I,V);};
         Web->Locked=[this](int32 I){return Creation && Creation->Selection.Locked[I];};
@@ -303,15 +319,17 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
         auto Side=SNew(SVerticalBox);
         const bool On=Model.bAllowOverallocation;
         Side->AddSlot().AutoHeight()[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)
-            [K::CapsText(On?TEXT("Over-allocate · on"):TEXT("Over-allocate · off"),On?K::Color::Warning():K::Color::Accent(),10.5f)],[this](){ToggleOverallocation();},nullptr,0,false)];
+            [K::CapsText(On?TEXT("Overspend: on"):TEXT("Overspend: off"),On?K::Color::Warning():K::Color::Accent(),10.5f)],[this](){ToggleOverallocation();},nullptr,0,false)];
         Side->AddSlot().AutoHeight().Padding(0,Desktop?24.f:10.f,0,2)[K::CapsText(TEXT("Lock"),K::Color::Tertiary(),10)];
         auto Locks=SNew(SUniformGridPanel).SlotPadding(FMargin(0,0,Desktop?28.f:18.f,0));
         for(int32 I=0;I<6;++I)
         {
             const bool L=Sel.Locked[I];
-            Locks->AddSlot(Desktop?0:I%2,Desktop?I:I/2)[K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?48.f:40.f).VAlign(VAlign_Center)[SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[SNew(SBox).WidthOverride(10).HAlign(HAlign_Center)[L?K::Diamond(6,K::Color::Gold()):K::Diamond(6,K::Color::Separator().CopyWithNewOpacity(.3f))]]
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(Desktop?AttributeNames[I]:AttributeShort[I],L?K::Color::Label():K::Color::Accent(),10.5f)]],
+            auto Mark=SNew(SOverlay)+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[K::Diamond(8,K::Color::Accent())];
+            if(!L)Mark->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[K::Diamond(5,K::Color::Ink())];
+            Locks->AddSlot(Desktop?0:I%2,Desktop?I:I/2)[K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?48.f:60.f).VAlign(VAlign_Center)[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[SNew(SBox).WidthOverride(14).HeightOverride(14)[Mark]]
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(AttributeShort[I],L?K::Color::Label():K::Color::Accent(),10.5f)]],
                 [this,I](){Creation->Selection.Locked[I]=!Creation->Selection.Locked[I];BuildPanel();},nullptr,0,false)];
         }
         Side->AddSlot().AutoHeight().HAlign(HAlign_Left)[Locks];
@@ -319,14 +337,16 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
             TEXT("Drag a corner outward; the unlocked others give way. Lock one to keep it where it is."),K::Font::Italic(Desktop?19.f:14.f),K::Color::Secondary(),true)];
         Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)
             +SHorizontalBox::Slot().FillWidth(1)[Web]
-            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Desktop?24.f:8.f,0,0,0)[SNew(SBox).WidthOverride(Desktop?320.f:200.f)[Side]]];
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Desktop?24.f:24.f,0,0,0)[SNew(SBox).WidthOverride(Desktop?320.f:210.f)[Side]]];
         return Body;
     }
     if(CreationTab==3)
     {
         TArray<uint32> Ids;Model.Skills.GetKeys(Ids);Ids.Sort([&](uint32 A,uint32 B){return Model.Skills[A].Name<Model.Skills[B].Name;});
         Over();
-        const float PickW=Desktop?500.f:330.f;
+        const float PickW=Desktop?520.f:400.f;
+        if(Model.SkillCredits()==0 && !Model.bAllowOverallocation)
+            Body->AddSlot().AutoHeight().Padding(0,0,0,6)[K::Text(TEXT("All skill credits are spent. Set a skill back to Untrained to free its credits."),K::Font::Italic(Desktop?18.f:16.f),K::Color::Warning(),true)];
         const TCHAR* Tiers[]={TEXT("Untrained"),TEXT("Trained"),TEXT("Specialized")};
         for(uint32 Id:Ids)
         {
@@ -343,11 +363,16 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
                 // Choose the tier directly; one that can't be taken says why (help tag).
                 const bool On=Sel.Skills[Id]==To;
                 auto Copy=Model;const bool Ok=On || Copy.SetSkill(Id,To);
+                const bool Never=(To==1 && Cost.X==0)||(To==3 && !CanSpec)||(To>1 && Cost.X<0);
                 const FString Why=Ok?FString():(To==1 && Cost.X==0)?TEXT("Every character has this skill"):(To==3 && !CanSpec)?TEXT("Specialize it later in the game"):TEXT("Not enough credits");
+                // What it would cost from here, shown in amber when the budget blocks it.
+                const int32 Price=To==2?Cost.X:Cost.Y;
+                auto Label=SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth()[K::CapsText(Tiers[To-1],On?K::Color::Label():Ok?K::Color::Accent():Never?K::Color::Disabled():K::Color::Tertiary(),Desktop?10.f:9.f)];
+                if(!Ok && !Never && Price>0)Label->AddSlot().AutoWidth().Padding(5,0,0,0)[K::CapsText(FString::FromInt(Price),K::Color::Warning(),Desktop?10.f:9.f)];
                 auto Word=SNew(SVerticalBox)
-                    +SVerticalBox::Slot().AutoHeight()[K::CapsText(Tiers[To-1],On?K::Color::Label():Ok?K::Color::Accent():K::Color::Disabled(),Desktop?10.f:9.f)]
-                    +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)[K::Hairline(On?(To==3?K::Color::Gold():K::Color::Accent()):FLinearColor::Transparent,2)];
-                auto Item=K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[Word],Ok && !On?TFunction<void()>([this,Id,To](){Creation->SetSkill(Id,To);BuildPanel();}):TFunction<void()>(),nullptr,0,false);
+                    +SVerticalBox::Slot().AutoHeight()[Label]
+                    +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)[K::Hairline(On?K::Color::Accent():FLinearColor::Transparent,2)];
+                auto Item=K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?48.f:60.f).VAlign(VAlign_Center)[Word],Ok && !On?TFunction<void()>([this,Id,To](){Creation->SetSkill(Id,To);BuildPanel();}):TFunction<void()>(),nullptr,0,false);
                 if(!Why.IsEmpty())Item->SetToolTipText(FText::FromString(Why));
                 Pick->AddSlot().FillWidth(To==3?1.3f:1.f)[Item];
             }
@@ -355,7 +380,7 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
             auto Line=SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[SNew(SVerticalBox)
                     +SVerticalBox::Slot().AutoHeight()[K::Text(Skill.Name,K::Font::Serif(1,Desktop?24.f:19.f),Level>1?K::Color::Label():K::Color::Secondary())]
-                    +SVerticalBox::Slot().AutoHeight()[K::CapsText(CostText,K::Color::Tertiary(),Desktop?9.5f:8.5f)]]
+                    +SVerticalBox::Slot().AutoHeight()[Desktop || Cost.X<=0?K::CapsText(CostText,K::Color::Tertiary(),Desktop?9.5f:8.5f):SNullWidget::NullWidget]]
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(PickW)[Pick]];
             Body->AddSlot().AutoHeight().Padding(0,5)[Line];
             Body->AddSlot().AutoHeight()[K::Hairline(K::Color::Separator(),1)];
@@ -371,7 +396,7 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
         const float NameW=Desktop?200.f:140.f;
         auto Row=[&](const FString& Name,TSharedRef<SWidget> Right)
         {
-            Body->AddSlot().AutoHeight()[SNew(SBox).MinDesiredHeight(Desktop?54.f:48.f).VAlign(VAlign_Center)[SNew(SHorizontalBox)
+            Body->AddSlot().AutoHeight()[SNew(SBox).MinDesiredHeight(Desktop?54.f:60.f).VAlign(VAlign_Center)[SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(NameW)[K::Text(Name,K::Font::Serif(1,Desktop?23.f:18.f),K::Color::Label())]]
                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Right]]];
             Body->AddSlot().AutoHeight()[K::Hairline(K::Color::Separator(),1)];
@@ -427,9 +452,9 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
             {
                 auto Wrap=SNew(SWrapBox).UseAllottedSize(true);
                 for(int32 I=0;I<Colors.Num();++I)Wrap->AddSlot()[Swatch(Samples[I],Colors[I]==Sel.GearColor[Slot],[this,Slot,C=Colors[I]](){Creation->Selection.GearColor[Slot]=C;BuildPanel();})];
-                Row(TEXT("   colour"),Wrap);
+                Row(TEXT("   Colour"),Wrap);
             }
-            if(Sel.GearStyle[Slot]!=MAX_uint32)Row(TEXT("   shade"),K::Slider(float(Sel.GearHue[Slot]),[this,Slot,Live](float V){Creation->Selection.GearHue[Slot]=V;Live();}));
+            if(Sel.GearStyle[Slot]!=MAX_uint32)Row(TEXT("   Shade"),K::Slider(float(Sel.GearHue[Slot]),[this,Slot,Live](float V){Creation->Selection.GearHue[Slot]=V;Live();}));
         }
         return Body;
     }
@@ -453,11 +478,11 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
         }
         // The character so far, in a sentence.
         int32 Trained=0,Spec=0;for(uint32 L:Sel.Skills){if(L==2)++Trained;if(L==3)++Spec;}
-        TArray<FString> Attrs;for(int32 I=0;I<6;++I)Attrs.Add(FString::Printf(TEXT("%s %d"),AttributeShort[I],Sel.Attributes[I]));
+        TArray<FString> Attrs;for(int32 I=0;I<6;++I)Attrs.Add(FString::Printf(TEXT("%s %d"),AttributeShort[I],Sel.Attributes[I]));
         Body->AddSlot().AutoHeight().Padding(0,Desktop?26.f:16.f,0,0)[SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[K::Diamond(5,K::Color::Gold())]
             +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[K::Hairline(K::Color::Stroke(),1)]];
-        Note(FString::Printf(TEXT("A %s %s %s. %s. %d specialized and %d trained skills."),Sex?*Sex->Name.ToLower():TEXT(""),H?*H->Name:TEXT(""),
+        Note(FString::Printf(TEXT("A %s %s %s. %s — %d specialized and %d trained skills."),Sex?*Sex->Name.ToLower():TEXT(""),H?*H->Name:TEXT(""),
             H && H->Professions.IsValidIndex(Sel.Profession)?*H->Professions[Sel.Profession].Name:TEXT("adventurer"),*FString::Join(Attrs,TEXT(" · ")),Spec,Trained));
         return Body;
     }
@@ -488,8 +513,8 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
                 .ColorAndOpacity_Lambda([Left](){return FSlateColor(Left()<0?K::Color::Warning():K::Color::Label());})
                 .Text_Lambda([Left](){return FText::AsNumber(FMath::Abs(Left()));})]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(7,0,0,Desktop?7.f:5.f)[SNew(STextBlock).Font(K::Font::Caps(Desktop?10.f:9.f))
-                .ColorAndOpacity_Lambda([Left](){return FSlateColor(Left()<0?K::Color::Warning():K::Color::Tertiary());})
-                .Text_Lambda([Left,Points](){return FText::FromString(FString(Points?TEXT("POINTS"):TEXT("CREDITS"))+(Left()<0?TEXT(" OVER"):TEXT(" LEFT")));})];
+                .ColorAndOpacity_Lambda([Left](){return FSlateColor(Left()<0?K::Color::Warning():K::Color::Tertiary());}).Font(K::Font::Caps(Desktop?11.f:10.f))
+                .Text_Lambda([Left,Points](){return FText::FromString(FString(Points?TEXT("POINTS"):TEXT("CREDITS"))+(Left()<0?TEXT(" OVER"):Left()==0?TEXT(" · ALL SPENT"):TEXT(" LEFT")));})];
     };
     auto Go=[this](int32 Tab){CreationTab=Tab;CreationMessage.Reset();BuildPanel();};
     auto Top=SNew(SHorizontalBox);
@@ -501,15 +526,15 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
         for(int32 I=0;I<6;++I)
         {
             const bool On=I==CreationTab;
-            Steps->AddSlot().AutoWidth().Padding(0,0,14,0)[K::Pressable(SNew(SBox).MinDesiredHeight(44).MinDesiredWidth(26).VAlign(VAlign_Center)[SNew(SVerticalBox)
-                +SVerticalBox::Slot().AutoHeight()[K::CapsText(On?FString(Roman[I])+TEXT("  ")+StepNames[I]:FString(Roman[I]),On?K::Color::Label():K::Color::Tertiary(),10.5f)]
+            Steps->AddSlot().AutoWidth().Padding(0,0,2,0)[K::Pressable(SNew(SBox).MinDesiredHeight(60).MinDesiredWidth(60).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()[K::CapsText(On?FString(Roman[I])+TEXT("  ")+StepNames[I]:FString(Roman[I]),On?K::Color::Label():K::Color::Accent(),10.5f)]
                 +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)[K::Hairline(On?K::Color::Accent():FLinearColor::Transparent,2)]],[Go,I](){Go(I);},nullptr,0,false)];
         }
         Top->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Steps];
     }
-    Top->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,Desktop?36.f:18.f,0)[Budget(true)];
-    Top->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,Desktop?40.f:18.f,0)[Budget(false)];
-    Top->AddSlot().AutoWidth().VAlign(VAlign_Center)[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[K::CapsText(TEXT("Cancel"),K::Color::Accent(),11)],
+    // The budget only where it is spent: points on Attributes, credits on Skills.
+    if(CreationTab==2 || CreationTab==3)Top->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,Desktop?40.f:20.f,0)[Budget(CreationTab==2)];
+    Top->AddSlot().AutoWidth().VAlign(VAlign_Center)[K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?48.f:60.f).VAlign(VAlign_Center)[K::CapsText(TEXT("Cancel"),K::Color::Accent(),11)],
         [this](){if(!Client->GetSession()->IsCharacterCreationPending())LeaveCreator();},nullptr,0,false)];
 
     // The stage: the live character standing in a pool of gold light; drag to turn.
@@ -546,7 +571,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
     SheetScroll=Scroll;SheetScrollPage=Panel;
     Chapter->AddSlot().FillHeight(1)[Scroll.ToSharedRef()];
     const bool Last=CreationTab>=5;
-    auto Link=[](const FString& Label,FLinearColor Color,TFunction<void()> Tap){return K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[K::CapsText(Label,Color,11)],MoveTemp(Tap),nullptr,0,false);};
+    auto Link=[Desktop](const FString& Label,FLinearColor Color,TFunction<void()> Tap){return K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?48.f:60.f).VAlign(VAlign_Center)[K::CapsText(Label,Color,11)],MoveTemp(Tap),nullptr,0,false);};
     auto Footer=SNew(SHorizontalBox)
         +SHorizontalBox::Slot().FillWidth(1)[SNullWidget::NullWidget]
         +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,Desktop?28.f:20.f,0)[Link(TEXT("Surprise me"),Pending?K::Color::Disabled():K::Color::Accent(),[this]()
@@ -559,7 +584,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
             if(Creation->Validate(CreationMessage) && !Client->GetSession()->CreateCharacter(Creation->Selection))CreationMessage=TEXT("Unable to create the character. Check the connection and that a character slot is free.");
             else if(CreationMessage.IsEmpty())K::Haptic(K::EHaptic::Success);
             BuildPanel();
-        },K::EButton::Primary,!Pending,Desktop?56.f:46.f)]];
+        },K::EButton::Primary,!Pending && (!Last || !Creation->Selection.Name.TrimStartAndEnd().IsEmpty()),Desktop?64.f:64.f)]];
     Chapter->AddSlot().AutoHeight().Padding(0,Desktop?14.f:6.f,0,0)[Footer];
 
     auto Main=SNew(SHorizontalBox);
@@ -570,9 +595,10 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
         for(int32 I=0;I<6;++I)
         {
             const bool On=I==CreationTab;
-            Rail->AddSlot().AutoHeight().Padding(0,0,0,14)[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(38)[K::Text(Roman[I],K::Font::Serif(1,21),On?K::Color::Label():K::Color::Tertiary())]]
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(StepNames[I],On?K::Color::Label():K::Color::Tertiary(),11)]],
+            Rail->AddSlot().AutoHeight().Padding(0,0,0,14)[K::Pressable(SNew(SBox).MinDesiredHeight(48).VAlign(VAlign_Center)[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[SNew(SBox).WidthOverride(14).HAlign(HAlign_Center)[On?K::Diamond(8,K::Color::Accent()):SNullWidget::NullWidget]]
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(50)[K::Text(Roman[I],K::Font::Serif(1,21),On?K::Color::Label():K::Color::Accent())]]
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(StepNames[I],On?K::Color::Label():K::Color::Accent(),11)]],
                 [Go,I](){Go(I);},nullptr,0,false)];
         }
         Main->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0,40,0,0)[SNew(SHorizontalBox)

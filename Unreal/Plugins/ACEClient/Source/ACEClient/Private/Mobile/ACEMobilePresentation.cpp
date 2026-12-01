@@ -226,10 +226,12 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
     {
         if(Value.IsEmpty())return;
         FSlateFontInfo Info=bSerif?ACEMobileKit::Font::Serif(1,Font*Scale):FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(1,FMath::RoundToInt(Font*Scale)));
-        if(!bSerif)Info.LetterSpacing=160;
+        if(!bSerif){Info.Size=FMath::Max(1.f,Info.Size*1.25f);Info.LetterSpacing=160;}
         FString D=bSerif?Value:Value.ToUpper();
         auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
         FVector2D E=Measure->Measure(D,Info)/Scale;
+        // Shrink to fit (to 80%) before giving up characters.
+        if(E.X>Size.X && !bSerif){Info.LetterSpacing=40;E=Measure->Measure(D,Info)/Scale;} // tighten tracking, never shrink
         while(E.X>Size.X && D.Len()>3){D.LeftChopInline(D.EndsWith(TEXT("…"))?2:1);D+=TEXT("…");E=Measure->Measure(D,Info)/Scale;}
         const FVector2D Off(Center?(Size.X-E.X)*.5:0,(Size.Y-E.Y)*.5);
         FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off+FVector2D(.8f,1.4f),{1,1}),D,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.9f*Color.A));
@@ -260,8 +262,9 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {
                 const float X=VP.X+4+I*110,Frac=FMath::Clamp(float(Current[I])/FMath::Max(1,Max[I]),0.f,1.f);
                 Styled({X,VP.Y},{100,20},FString::Printf(TEXT("%d / %d"),Current[I],Max[I]),true,15,White,false);
-                Fill({X,VP.Y+23},{96,4},FLinearColor(FColor(0xED,0xE4,0xCF,0x30)));
-                if(Frac>0)Fill({X,VP.Y+23},{96*Frac,4},Colors[I],1);
+                Fill({X,VP.Y+22},{96,6},FLinearColor(FColor(0x07,0x09,0x0F,0x99)));
+                Fill({X,VP.Y+22},{96,6},FLinearColor(FColor(0xED,0xE4,0xCF,0x30)),1);
+                if(Frac>0)Fill({X,VP.Y+22},{96*Frac,6},Colors[I],2);
             }
             if(auto* Dat=GetGameInstance()?GetGameInstance()->GetSubsystem<UACEDatSubsystem>():nullptr)
             {
@@ -288,6 +291,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             const float Slide=(1-Ease)*28*AnimTargetDir,Alpha=.25f+.75f*Ease;
             const float W=Bar.GetSize().X-2*TargetArrowWidth-8;
             const float X0=Bar.Left+TargetArrowWidth+4+Slide;
+            Fill({X0+W*.12f,Bar.Top},{W*.76f,48},FLinearColor(FColor(0x07,0x09,0x0F,0x8C)).CopyWithNewOpacity(.55f*Alpha));
             Styled({X0,Bar.Top+2},{W,28},Selected.Name,true,20,White.CopyWithNewOpacity(Alpha),true);
             if(Selected.bShowHealth)
             {
@@ -363,9 +367,9 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         for(int32 I=0;I<Header.Num();++I)
         {
             const FVector2D P(HeaderLeft+HeaderPitch*I,HudTop);const FVector2D Size(HeaderSize,HeaderSize);
-            Disc(P+Size*.5f,HeaderSize*.5f,FLinearColor(FColor(0x07,0x09,0x0F,0x66)));
+            // No backing disc: a shadow under the mark keeps it readable.
             if(Header[I]=="Plugins")for(int32 X=0;X<2;++X)for(int32 Y=0;Y<2;++Y)Frame(P+FVector2D(18+9*X,18+9*Y),{7,7},White,1.3f);
-            else if(Header[I]=="Menu")for(int32 Y=0;Y<3;++Y)Lines({P+FVector2D(16,19+7*Y),P+FVector2D(36,19+7*Y)},White,2.2f);
+            else if(Header[I]=="Menu")for(int32 Y=0;Y<3;++Y){Lines({P+FVector2D(17,20.5f+7*Y),P+FVector2D(37,20.5f+7*Y)},FLinearColor(0,0,0,.8f),3.f);Lines({P+FVector2D(16,19+7*Y),P+FVector2D(36,19+7*Y)},White,2.2f);}
             else Visual(Header[I],P+FVector2D(11,11),{30,30});
             if(Header[I]=="Chat" && UnreadTells>0)
             {Disc(P+FVector2D(35,6),9,Red,1);Text(P+FVector2D(26,-3),{18,18},FString::FromInt(FMath::Min(UnreadTells,9)),11);}
@@ -430,10 +434,10 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {
                 const FVector2D Delta=(Stick->Point-Stick->Start).GetClampedToMaxSize(Radius);
                 float F=0,T=0;bool Run=true;const bool Moving=ACEMobile::JoystickMovement(Stick->Point-Stick->Start,Radius,F,T,Run);
-                Disc(Stick->Start,Radius,FLinearColor(FColor(0x07,0x09,0x0F,0x40)));
-                Lines(RingPts(Stick->Start,Radius),Moving?Accent:Parch.CopyWithNewOpacity(.6f),1.5f);
-                Lines(RingPts(Stick->Start,Radius*.6f),Parch.CopyWithNewOpacity(.25f),1);
-                Disc(Stick->Start+Delta,26,Parch.CopyWithNewOpacity(.85f),1);
+                Lines(RingPts(Stick->Start,Radius),Moving?Accent:Parch.CopyWithNewOpacity(.7f),1.5f);
+                Lines(RingPts(Stick->Start,Radius*.6f),Parch.CopyWithNewOpacity(.3f),1);
+                Disc(Stick->Start+Delta,24,FLinearColor(FColor(0x6F,0x5B,0xEA,0x80)),1);
+                Lines(RingPts(Stick->Start+Delta,24,40),Accent,2.f);
                 Text(Stick->Start+Delta-FVector2D(28,28),{56,56},!Moving?FString():Run?TEXT("Run"):TEXT("Walk"),12,FLinearColor(.08f,.08f,.1f));
                 if(AutoRunHoldStart>0)
                     Circle(Stick->Start,Radius+6,Accent,3,FMath::Clamp(float(FPlatformTime::Seconds()-AutoRunHoldStart),0.f,1.f));
@@ -443,10 +447,9 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 const float Alpha=bEditing?1.f:.7f;
                 // A dark disc so the ring reads on bright floors; a light knob at rest.
                 // Hairline rings and a parchment knob at rest.
-                Disc(Center,Radius,FLinearColor(FColor(0x07,0x09,0x0F,0x33)).CopyWithNewOpacity(.2f*Alpha));
-                Lines(RingPts(Center,Radius),bEditing && I==SelectedControl?White:Parch.CopyWithNewOpacity(.55f*Alpha),1.5f);
-                Lines(RingPts(Center,Radius*.62f),Parch.CopyWithNewOpacity(.22f*Alpha),1);
-                Disc(Center,22,Parch.CopyWithNewOpacity(.7f*Alpha),1);
+                Lines(RingPts(Center,Radius),bEditing && I==SelectedControl?White:Parch.CopyWithNewOpacity(.7f*Alpha),1.5f);
+                Lines(RingPts(Center,Radius*.62f),Parch.CopyWithNewOpacity(.3f*Alpha),1);
+                Lines(RingPts(Center,22,40),Accent.CopyWithNewOpacity(Alpha),2.f);
                 if(bAutoRunLocked)
                 {
                     Circle(Center,Radius+6,Accent,3);
@@ -465,9 +468,10 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             // Actions are diamonds: Use violet, Attack red, War / Peace gold (red at war).
             const bool Combat=C.Action=="Combat",Attack=C.Action=="Attack",Use=C.Action=="Use";
             const auto* Bd=PC?PC->GetActionDeckBinder():nullptr;const bool War=Bd && Bd->CombatMode!=1;
-            const FLinearColor Edge=Held?Accent:bEditing && I==SelectedControl?White:Attack?Red:Use?Accent:Combat?(War?Red:Gold):Border;
-            const FLinearColor DiaFill=Held?FLinearColor(FColor(0x6F,0x5B,0xEA,0x70)):Attack?Red.CopyWithNewOpacity(.28f):Use?FLinearColor(FColor(0x6F,0x5B,0xEA,0x50)):ControlFill;
+            const FLinearColor Edge=Held || (bEditing && I==SelectedControl)?White:Accent;
+            const FLinearColor DiaFill=Held?FLinearColor(FColor(0x6F,0x5B,0xEA,0x80)):Attack || Use?FLinearColor(FColor(0x6F,0x5B,0xEA,0x55)):ControlFill;
             Shape(Dia(Center,C.Size*.5f),DiaFill);
+            if(Combat && War)Shape(Dia(Center+FVector2D(0,C.Size*.3f),5),Red,1);
             DiaEdge(Center,C.Size*.5f,Edge,Held?2.f:1.5f);
         }
         // Big buttons (Use / Attack) and hotkeys keep a label; the ring buttons are icon-only.
@@ -487,7 +491,10 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {for(int32 K=0;K<3;++K)Lines({Aim+FVector2D(-10,-8+K*8)*S,Aim+FVector2D(10,-8+K*8)*S},Muted,1.5f*S);}
             else Text(IconP,IconSize,TEXT("+"),FMath::RoundToInt(22*S),Muted);
         }
-        if(Labelled)Styled(P+FVector2D(C.Size*.12f,C.Size*.6f),FVector2D(C.Size*.76f,C.Size*.24f),V?V->Label:C.Action.ToString(),false,Square?10.f:FMath::Max(11.f,11.f*S*.75f),White,true);
+        // Hotkey labels: one size across the bar; long names get their short form.
+        FString Label=V?V->Label:C.Action.ToString();
+        if(Square){if(Label.StartsWith(TEXT("Previous")))Label=TEXT("Prev");else if(Label.Len()>6)Label=Label.Left(5);}
+        if(Labelled)Styled(P+FVector2D(C.Size*.06f,C.Size*.6f),FVector2D(C.Size*.88f,C.Size*.24f),Label,false,Square?9.f:FMath::Max(11.f,11.f*S*.75f),White,true);
         if(V && !V->Badge.IsEmpty())Text(IconP,{IconSize.X,12*S},V->Badge,FMath::RoundToInt(10*S),White,false);
         // Attack power fills a ring inside the Attack button while it is held.
         if(C.Action=="Attack" && Held)if(const auto* B=PC?PC->GetActionDeckBinder():nullptr)if(B->bCombatPowerCharging)
@@ -509,7 +516,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {
                 const FSlateRect R=SpellRowRect(K);
                 const bool Chosen=Row[K]==SelectedSpell;
-                Fill({R.Left,R.Top},R.GetSize(),Ink);Frame({R.Left,R.Top},R.GetSize(),Chosen?Gold:GoldLine,Chosen?2.f:1.3f);
+                Fill({R.Left,R.Top},R.GetSize(),Ink);Frame({R.Left,R.Top},R.GetSize(),Chosen?Accent:GoldLine,Chosen?2.f:1.3f);
                 if(const auto* Icon=SpellIcons.FindRef(Row[K]).Get())ImageInBox({R.Left+5,R.Top+5},R.GetSize()-FVector2D(10,10),const_cast<UTexture2D*>(Icon));
             }
             if(Row.IsEmpty())Text({SpellRowRect(0).Left,SpellRowRect(0).Top},{300,52},TEXT("Spell tab is empty"),14,White,false);
@@ -536,7 +543,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 for(int32 K=0;K<N;++K)
                 {
                     const bool On=K==Settings->ActiveHotkeySet;
-                    Shape(Dia({Mid+(K-(N-1)*.5f)*14,Y},3.5f),On?Gold:Parch.CopyWithNewOpacity(.45f),2);
+                    Shape(Dia({Mid+(K-(N-1)*.5f)*14,Y},3.5f),On?Accent:Parch.CopyWithNewOpacity(.55f),2);
                 }
             }
         }

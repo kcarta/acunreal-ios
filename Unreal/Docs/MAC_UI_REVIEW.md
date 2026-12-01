@@ -58,6 +58,18 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - Validation: headless screenshots of every creator chapter, the launcher, the HUD at peace and in war, and the Inventory window, at 1440x900 (Mac) and 1278x590 (iPhone with mock safe area). `ACE.Mobile.Desktop.*` pass; `ACE.Mobile.LayoutAndUpdates` and `TouchAndMenus` fail as they do on `ios-port`.
   - Not checked on a Mac: Retina rendering of the new fonts, and the feel of dragging the hexagon with a trackpad.
 
+- **Design review** (2026-12-01): an adversarial reviewer agent critiqued 21 screenshots (Mac and iPhone) for readability, best practice and consistency, then re-checked the fixes. Changes:
+  - iPhone type ramp (labels at least 11 pt) and 44 pt targets (60 units); heritages in three columns on the iPhone.
+  - Colour roles enforced (violet for anything pressable, violet selection marks, gold ornament only); Secondary buttons, swatches, sliders, the rail, sidebar, key hints, launcher nav and action diamonds updated.
+  - Skills: costs in amber on tiers the budget blocks, an amber hint when credits are spent; the header shows points or credits only on their chapter ("All spent").
+  - Opaque windows; one window width; top tabs only when the sidebar is hidden; "Shortcuts".
+  - Text fields: own placeholder, violet underline; Create disabled until there is a name.
+  - Mac HUD: help tag drawn over everything and moved off the vitals; ink wash behind the target; chevrons instead of [ ]; 6 pt vitals and target bars; violet stance and Attack diamonds (war shows a red heart); chat on a 55% ink wash with a readable placeholder.
+  - iPhone HUD: no backing discs, violet joystick knob ring, one hotbar label size with short forms.
+  - Login failures return straight to the launcher (reason in its status line) instead of the retail failure screen.
+  - Inventory: short pack tabs (Main 1 2 …), caps burden with an amber meter over 66%, worn items head to feet.
+  - Still open from the review: fade masks at scroll edges, wrapping long worn item names, the world hover tag drawing over HUD text, retail channel colours in chat, the retail connect progress screen during a normal login.
+
 ## Validation (launcher and creator)
 
 - **Screenshots, 1440x900 Mac layout and 1278x590 iPhone layout** (mock Dynamic Island): Play, World and character select, and creator steps 1, 3, 4, 5 and 6 on the Mac; Play and creator steps 1 and 5 on the iPhone. They drove these fixes:

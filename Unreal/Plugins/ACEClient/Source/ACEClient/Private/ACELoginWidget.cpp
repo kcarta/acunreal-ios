@@ -4,6 +4,7 @@
 #include "ACEClientSubsystem.h"
 #include "ACESession.h"
 #include "ACEDatSubsystem.h"
+#include "Mobile/ACEMobileSettings.h"
 #include "Components/EditableTextBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -107,7 +108,13 @@ void UACELoginWidget::HandleState(EACESessionState NewState)
 			: TEXT("Disconnected");
 		SetStatus(Reason);
 		SetVisibility(ESlateVisibility::Visible);
-		if (NewState == EACESessionState::Failed && IsConnectScreenVisible())
+		if (NewState == EACESessionState::Failed && IsConnectScreenVisible() && UACEMobileSettings::IsEnabled())
+		{
+			// iPhone and Mac interfaces: no retail failure screen. Back to the launcher at once,
+			// which shows the reason in its status line, with Enter Dereth to try again.
+			EndConnectScreen();
+		}
+		else if (NewState == EACESessionState::Failed && IsConnectScreenVisible())
 		{
 			// Show the reason while the mana drains, then return to the lobby.
 			SetConnectStep(0.f, 0.f, TEXT("Connection failed"));

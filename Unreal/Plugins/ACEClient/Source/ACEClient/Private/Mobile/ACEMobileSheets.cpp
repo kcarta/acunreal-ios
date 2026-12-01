@@ -198,13 +198,14 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         const float Load=float(Burden)/Capacity;
         Subtitle=FString::Printf(TEXT("%d items here"),Items.Num());
         Accessory=SNew(SBox).WidthOverride(170).VAlign(VAlign_Center)[SNew(SVerticalBox)
-            +SVerticalBox::Slot().AutoHeight()[K::Text(FString::Printf(TEXT("Burden %d%%"),FMath::RoundToInt(Load*100)),K::Font::Footnote(),Load>1?K::Color::Danger():K::Color::Secondary())]
+            +SVerticalBox::Slot().AutoHeight()[K::CapsText(FString::Printf(TEXT("Burden %d%%"),FMath::RoundToInt(Load*100)),Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Label(),10.5f)]
             +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(6)[SNew(SOverlay)
                 +SOverlay::Slot()[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,K::Color::Fill())]
-                +SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(170*FMath::Clamp(Load,0.f,1.f))[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Accent())]]]]];
+                +SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(170*FMath::Clamp(Load,0.f,1.f))[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Tertiary())]]]]];
         // Pack tabs: main pack plus side packs.
-        TArray<FString> Tabs={TEXT("Main pack")};int32 Selected=0;
-        for(int32 I=0;I<Packs.Num();++I){Tabs.Add(FString::Printf(TEXT("Pack %d"),I+1));if(Packs[I].Guid==InvPack)Selected=I+1;}
+        // Short tab labels, so seven tabs never truncate on an iPhone: "Main 1 2 3 …".
+        TArray<FString> Tabs={Packs.Num()>2?TEXT("Main"):TEXT("Main pack")};int32 Selected=0;
+        for(int32 I=0;I<Packs.Num();++I){Tabs.Add(Packs.Num()>2?FString::FromInt(I+1):FString::Printf(TEXT("Pack %d"),I+1));if(Packs[I].Guid==InvPack)Selected=I+1;}
         auto Grid=SNew(SWrapBox).UseAllottedSize(true);
         auto Cell=[&](const FACEWorldObject& Item)
         {
@@ -226,10 +227,13 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         else
         {
             TArray<TSharedRef<SWidget>> Worn;
-            for(const auto& Pair:Client->GetSession()->GetWorldObjects())
+            // A stable order, head to feet (retail equip-mask bits run that way).
+            TArray<const FACEWorldObject*> Wearing;
+            for(const auto& Pair:Client->GetSession()->GetWorldObjects())if(Pair.Value.WielderId==Me && Pair.Value.CurrentWieldedLocation)Wearing.Add(&Pair.Value);
+            Wearing.Sort([](const FACEWorldObject& A,const FACEWorldObject& B){return A.CurrentWieldedLocation!=B.CurrentWieldedLocation?A.CurrentWieldedLocation<B.CurrentWieldedLocation:A.Guid<B.Guid;});
+            for(const FACEWorldObject* Ptr:Wearing)
             {
-                const auto& O=Pair.Value;
-                if(O.WielderId!=Me || !O.CurrentWieldedLocation)continue;
+                const auto& O=*Ptr;
                 K::FRow Row;Row.Title=ACERetailObjectNames::Name(O);
                 if(R){Row.IconBackground=R->ResolveItemBackground(O.ItemType,O.IconUnderlayId);Row.Icon=R->ResolveItemForeground(O.IconId,O.IconOverlayId,O.UiEffects,false,O.Structure,O.MaxStructure);}
                 Row.bChevron=true;Row.OnTap=[this,Guid=O.Guid](){InvItem=Guid;Client->SendIdentifyObject(Guid);BuildPanel();};

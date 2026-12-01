@@ -198,7 +198,7 @@ void UACEMobileWidget::RefreshLogLines()
     for(const auto& Line:Feed)if(LogTabMatches(LogTab,Line.Type))Lines.Add(&Line);
     for(int32 I=FMath::Max(0,Lines.Num()-150);I<Lines.Num();++I)
         LogLines->AddSlot().AutoHeight().Padding(4,2)[SNew(STextBlock).Text(FText::FromString(Lines[I]->Text))
-            .Font(FCoreStyle::GetDefaultFontStyle("Regular",ACEMobile::IsDesktopUI()?15:16)).AutoWrapText(true).ColorAndOpacity(Lines[I]->Color)
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular",ACEMobile::IsDesktopUI()?17:16)).AutoWrapText(true).ColorAndOpacity(Lines[I]->Color)
             .ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,ACEMobile::IsDesktopUI()?.8f:0.f))];
     if(AtEnd && LogScroll)LogScroll->ScrollToEnd();
 }
@@ -278,11 +278,15 @@ void UACEMobileWidget::RebuildDesktopLog()
     const FString Key=BindingLabelForChat();
     auto Field=SNew(SBox).HeightOverride(44).VAlign(VAlign_Center)[SAssignNew(LogEntry,SEditableTextBox).Style(&EntryStyle)
             .Font(K::Font::Callout()).Text(FText::FromString(LogDraft)).Padding(FMargin(0))
-            .HintText(FText::FromString(LogTab==4?TEXT("Message to your fellowship"):LogTab==5?TEXT("Message to your allegiance"):FString::Printf(TEXT("Press %s to talk, /tell name, msg, or @command"),*Key)))
             .OnTextChanged_Lambda([this](const FText& T){LogDraft=T.ToString();})
             .OnTextCommitted_Lambda([this](const FText&,ETextCommit::Type Type){if(Type==ETextCommit::OnEnter)SendLogEntry();})];
-    // The entry is a line to write on: a hairline that turns violet while you type.
-    auto Entry=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Field]
+    // The entry is a line to write on: a hairline that turns violet while you type. Our own
+    // placeholder in italics (the engine's hint text is too faint over the world).
+    const FString Hint=LogTab==4?TEXT("Message to your fellowship"):LogTab==5?TEXT("Message to your allegiance"):FString::Printf(TEXT("Press %s to talk, /tell name, msg, or @command"),*Key);
+    auto Placeholder=SNew(STextBlock).Text(FText::FromString(Hint)).Font(K::Font::Italic(19)).ColorAndOpacity(K::Color::Secondary())
+        .ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,.9f))
+        .Visibility_Lambda([this](){return LogDraft.IsEmpty()?EVisibility::HitTestInvisible:EVisibility::Collapsed;});
+    auto Entry=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SNew(SOverlay)+SOverlay::Slot().VAlign(VAlign_Center).Padding(2,0,0,0)[Placeholder]+SOverlay::Slot()[Field]]
         +SVerticalBox::Slot().AutoHeight()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).Padding(0)
             .BorderBackgroundColor_Lambda([this](){return FSlateColor(LogEntry && LogEntry->HasKeyboardFocus()?K::Color::Accent():K::Color::Parchment().CopyWithNewOpacity(.25f));})[SNew(SBox).HeightOverride(1.6f)]];
     auto Body=SNew(SVerticalBox)
@@ -295,8 +299,9 @@ void UACEMobileWidget::RebuildDesktopLog()
             [SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
                 +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(R.Left,R.Top,0,0)
                 [SNew(SBox).WidthOverride(R.GetSize().X).HeightOverride(R.GetSize().Y)[SNew(STouchBlocker)
-                    // No panel: the lines float over the world with shadows, under a faint ink wash.
-                    [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(FColor(0x07,0x09,0x0F,0x30))).Padding(FMargin(10,6))[Body]]]]]]);
+                    // No frame: the lines float over the world with shadows on an ink wash (55%)
+                    // that keeps them readable over bright stone and grass.
+                    [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(FColor(0x07,0x09,0x0F,0x8C))).Padding(FMargin(12,8))[Body]]]]]]);
     LogHost->SetVisibility(EVisibility::SelfHitTestInvisible);
     bLogDirty=true;RefreshLogLines();
 }

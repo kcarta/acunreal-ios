@@ -40,7 +40,12 @@ The interface follows the "codex" concept (2026-12): it breaks with the iOS-kit 
 - **Violet:** `#B4A8FF` for everything you can press or drag (about 9:1 on ink); `#6F5BEA` fills the primary button.
 - **Amber `#F2B35A`** for warnings and over budget; **red `#E0605A`** for hostile and health.
 - **Type:** Cormorant Garamond (bundled, OFL; rebuilt with lining figures as `CormorantGaramondLF-*.otf`, because its default old-style digits made "100" read as "ıoo") for names, titles and numbers. Roboto bold small capitals, tracked about 0.2 em, for labels. Plain Roboto for running text.
-- **Selection:** a violet underline or a gold diamond, never a filled pill.
+- **Colour roles, enforced:** violet for everything you can press, drag or navigate to (links, tabs, the chapter rail, sidebar pages, sliders, action diamonds, Secondary buttons); parchment for content and for the current item; gold only for ornament (rules, the radar ring, slot frames, chapter eyebrows), never for a control or a selection.
+- **Selection:** a violet underline (tabs, words) or a violet diamond (lists, the rail, the sidebar), never a filled pill.
+- **Budget, not disabled:** a choice blocked by points or credits stays in Tertiary with its cost in amber; Disabled grey is only for things that can never be chosen.
+- **Touch targets:** 44 pt everywhere: 48 units on the Mac, 60 on the iPhone (about 0.73 pt per unit). Small marks keep a full-size hit area.
+- **iPhone type:** the kit sizes text one step up on the iPhone (x1.2, small capitals x1.34), so labels are at least 11 pt and running text about 13–15 pt. Labels never shrink to fit: long ones get a short form ("Prev").
+- **Placeholders** are our own Tertiary italics, smaller than typed text, over a violet underline (the engine's hint text is about 2.8:1).
 - **Hairlines:** at least one point (1.6 units on the Mac, 1.3 on the iPhone), so they survive scaling.
 
 ## Pointer
