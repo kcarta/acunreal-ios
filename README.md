@@ -13,6 +13,9 @@
 > and windows, so the same character can be played on the iPhone and the Mac. Design:
 > [`Docs/macOS/DESIGN.md`](Docs/macOS/DESIGN.md); status and how to build:
 > [`Unreal/Docs/MAC_UI_REVIEW.md`](Unreal/Docs/MAC_UI_REVIEW.md).
+>
+> On a Mac: `./build-mac.sh --open` builds and starts the app; `./run-mac.sh` starts the last
+> build again (`./run-mac.sh -ACEClassicUI` for the retail interface). iPhone: `./build-ios.sh --install`.
 
 This repository also contains **[AC:Unreal](Unreal/README.md)** (desktop) and
 **[AC:VR](Quest/README.md)** (PC VR / native Quest), with shared Asheron's Call client code.
