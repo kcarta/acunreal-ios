@@ -40,6 +40,7 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
 #include "ACEOpcodes.h"
+#include "ACEInputBindings.h"
 
 namespace
 {
@@ -69,10 +70,19 @@ public:
     {
         if(!Owner.IsValid())return;
         if(!LastExtent.Equals(G.GetLocalSize(),.5f)){Owner->CancelTouches();LastExtent=G.GetLocalSize();}
-        Owner->SurfaceResized(ACEMobile::LogicalSize(G.GetLocalSize()));
+        Owner->SurfaceResized(Logical(G));
+    }
+    /** Touch HUD: a 540-unit-high screen. Mac: constant physical size in points (see DesktopLogicalSize). */
+    FVector2D Logical(const FGeometry& G) const
+    {
+        if(!bDesktop)return ACEMobile::LogicalSize(G.GetLocalSize());
+        float Dpi=1.f;
+        if(FSlateApplication::IsInitialized())if(auto Window=FSlateApplication::Get().FindWidgetWindow(ConstCastSharedRef<SWidget>(AsShared())))Dpi=Window->GetDPIScaleFactor();
+        const float Size=Owner.IsValid() && Owner->Settings?Owner->Settings->InterfaceSize:1.f;
+        return ACEMobile::DesktopLogicalSize(G.GetLocalSize(),G.GetAbsoluteSize(),Dpi,Size);
     }
     FVector2D Point(const FGeometry& G,const FPointerEvent& E) const
-    {return G.AbsoluteToLocal(E.GetScreenSpacePosition())/G.GetLocalSize()*ACEMobile::LogicalSize(G.GetLocalSize());}
+    {return G.AbsoluteToLocal(E.GetScreenSpacePosition())/G.GetLocalSize()*(Owner.IsValid()?FVector2D(Owner->ViewSize):Logical(G));}
     FReply OnTouchStarted(const FGeometry& G,const FPointerEvent& E) override
     {if(!Owner.IsValid())return FReply::Unhandled();Owner->TouchBegin(E.GetPointerIndex(),Point(G,E),E.GetScreenSpacePosition());return FReply::Handled().CaptureMouse(AsShared());}
     FReply OnTouchMoved(const FGeometry& G,const FPointerEvent& E) override
@@ -80,13 +90,43 @@ public:
     FReply OnTouchEnded(const FGeometry& G,const FPointerEvent& E) override
     {if(Owner.IsValid())Owner->TouchEnd(E.GetPointerIndex(),Point(G,E),E.GetScreenSpacePosition());return FReply::Handled().ReleaseMouseCapture();}
     FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
-    {return E.GetEffectingButton()==EKeys::LeftMouseButton?OnTouchStarted(G,E):FReply::Unhandled();}
-    FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override{return OnTouchMoved(G,E);}
-    FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E) override{return OnTouchEnded(G,E);}
-    void OnMouseCaptureLost(const FCaptureLostEvent& E) override{if(Owner.IsValid())Owner->CancelFinger(E.PointerIndex);}
+    {
+        if(bDesktop)
+        {
+            // Mac: HUD elements take the click; anything else goes on to the world
+            // (select, double-click use, right-drag mouse look) through the viewport.
+            if(!Owner.IsValid())return FReply::Unhandled();
+            const FReply R=Owner->DesktopPointerDown(Point(G,E),E.GetEffectingButton());
+            return R.IsEventHandled()?FReply::Handled().CaptureMouse(AsShared()):FReply::Unhandled();
+        }
+        return E.GetEffectingButton()==EKeys::LeftMouseButton?OnTouchStarted(G,E):FReply::Unhandled();
+    }
+    FReply OnMouseButtonDoubleClick(const FGeometry& G,const FPointerEvent& E) override
+    {
+        if(!bDesktop || !Owner.IsValid())return FReply::Unhandled();
+        // A double-click on the HUD is two clicks; on the world it is retail Use.
+        return Owner->IsPointerOverHUD()?OnMouseButtonDown(G,E):FReply::Unhandled();
+    }
+    FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
+    {
+        if(bDesktop){if(Owner.IsValid())Owner->DesktopPointerMove(Point(G,E));return HasMouseCapture()?FReply::Handled():FReply::Unhandled();}
+        return OnTouchMoved(G,E);
+    }
+    FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E) override
+    {
+        if(bDesktop)
+        {
+            if(!Owner.IsValid() || !HasMouseCapture())return FReply::Unhandled();
+            Owner->DesktopPointerUp(Point(G,E),E.GetEffectingButton());
+            return FReply::Handled().ReleaseMouseCapture();
+        }
+        return OnTouchEnded(G,E);
+    }
+    void OnMouseLeave(const FPointerEvent&) override{if(bDesktop && Owner.IsValid())Owner->DesktopPointerLeave();}
+    void OnMouseCaptureLost(const FCaptureLostEvent& E) override{if(Owner.IsValid() && !bDesktop)Owner->CancelFinger(E.PointerIndex);}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
     {return Owner.IsValid()?Owner->Paint(G,Out,L):L;}
-private:TWeakObjectPtr<UACEMobileWidget> Owner;FVector2D LastExtent=FVector2D::ZeroVector;
+private:TWeakObjectPtr<UACEMobileWidget> Owner;FVector2D LastExtent=FVector2D::ZeroVector;const bool bDesktop=ACEMobile::IsDesktopUI();
 };
 }
 
@@ -137,10 +177,11 @@ TSharedRef<SWidget> UACEMobileWidget::RebuildWidget()
         +SOverlay::Slot()[SAssignNew(PluginRailHost,SBox).Visibility_Lambda([this](){return Client && Client->GetSessionState()==EACESessionState::InWorld && !bEditing && !bWheel && Panel.IsNone()?EVisibility::SelfHitTestInvisible:EVisibility::Collapsed;})]
         +SOverlay::Slot()[SAssignNew(LogHost,SBox).Visibility(EVisibility::Collapsed)]
         +SOverlay::Slot()[SAssignNew(CardHost,SBox).Visibility(EVisibility::Collapsed)]]]
-        +SOverlay::Slot()[SAssignNew(PanelHost,SBox).Visibility(EVisibility::Collapsed)];
+        +SOverlay::Slot()[SAssignNew(PanelHost,SBox).Visibility(EVisibility::Collapsed)]
+        +SOverlay::Slot()[SAssignNew(MenuHost,SBox).Visibility(EVisibility::Collapsed)];
 }
 void UACEMobileWidget::ReleaseSlateResources(bool Children)
-{Super::ReleaseSlateResources(Children);SearchResults.Reset();LogHost.Reset();CardHost.Reset();LogLines.Reset();LogScroll.Reset();LogEntry.Reset();CardShown.Reset();PanelHost.Reset();RootFrame.Reset();SheetSlide.Reset();PluginRailHost.Reset();HUDHost.Reset();HUDSignature.Reset();HUDPluginIds.Reset();PinnedChatLines.Reset();PinnedChatScroll.Reset();PinnedChatEntry.Reset();RailPluginIds.Reset();RailSize=FVector2D::ZeroVector;ChatEntry.Reset();ChatLines.Reset();ChatScroll.Reset();}
+{Super::ReleaseSlateResources(Children);SearchResults.Reset();LogHost.Reset();CardHost.Reset();LogLines.Reset();LogScroll.Reset();LogEntry.Reset();CardShown.Reset();PanelHost.Reset();RootFrame.Reset();SheetSlide.Reset();PluginRailHost.Reset();HUDHost.Reset();HUDSignature.Reset();HUDPluginIds.Reset();PinnedChatLines.Reset();PinnedChatScroll.Reset();PinnedChatEntry.Reset();RailPluginIds.Reset();RailSize=FVector2D::ZeroVector;ChatEntry.Reset();ChatLines.Reset();ChatScroll.Reset();MenuHost.Reset();bMenuOpen=false;}
 // ChatReceived: see ACEMobileText.cpp.
 void UACEMobileWidget::BookChanged(){bBookDirty=true;}
 void UACEMobileWidget::ResolveConfirmation(bool Accept)
@@ -168,7 +209,12 @@ void UACEMobileWidget::RefreshChat()
     Refresh(ChatLines,ChatScroll,22);Refresh(PinnedChatLines,PinnedChatScroll,15);bChatDirty=false;
 }
 bool UACEMobileWidget::IsBlockingMovement() const
-{return !Panel.IsNone() || bEditing || (PinnedChatEntry && PinnedChatEntry->HasKeyboardFocus()) || (LogEntry && LogEntry->HasKeyboardFocus()) || !Client || Client->GetSessionState()!=EACESessionState::InWorld || !PC || PC->IsWorldTransitionActive();}
+{
+    // Mac: open windows don't stop you walking; only typing (and screens outside the world) does.
+    if(ACEMobile::IsDesktopUI())
+        return (LogEntry && LogEntry->HasKeyboardFocus()) || ACEInputBindings::IsTextEntryFocused() || Panel=="Characters" || Panel=="Create character"
+            || !Client || Client->GetSessionState()!=EACESessionState::InWorld || !PC || PC->IsWorldTransitionActive();
+    return !Panel.IsNone() || bEditing || (PinnedChatEntry && PinnedChatEntry->HasKeyboardFocus()) || (LogEntry && LogEntry->HasKeyboardFocus()) || !Client || Client->GetSessionState()!=EACESessionState::InWorld || !PC || PC->IsWorldTransitionActive();}
 void UACEMobileWidget::CancelFinger(int32 Finger)
 {
     if(bEditing && Fingers.Contains(Finger))SaveLayout();
@@ -491,7 +537,7 @@ void UACEMobileWidget::ClosePanel()
     if(Client && PanelStack.Contains("Fellowship"))Client->SendFellowshipUpdateRequest(false); // stop live fellowship updates
     Panel=NAME_None;PanelStack.Reset();PendingSheetMotion=0;CancelTouches();ChatEntry.Reset();ChatLines.Reset();ChatScroll.Reset();
     // A side sheet slides out to the right first (UpdateMobile clears it afterwards).
-    if(PanelHost && SheetSlide && PanelHost->GetVisibility()==EVisibility::Visible)
+    if(!ACEMobile::IsDesktopUI() && PanelHost && SheetSlide && PanelHost->GetVisibility()==EVisibility::Visible)
     {
         ACEMobileKit::DismissSideSheet(SheetSlide);ACEMobileKit::Haptic(ACEMobileKit::EHaptic::Light);
         PanelHost->SetVisibility(EVisibility::HitTestInvisible);PanelCloseAt=FPlatformTime::Seconds()+.22;
@@ -535,13 +581,25 @@ void UACEMobileWidget::UpdateMobile()
         LastVendor=LastContainer=LastTrade=0;
     }
     if(PC->IsWorldTransitionActive())CancelTouches();
+    // Mac: a resized window or a new interface size lays the open window out again.
+    if(ACEMobile::IsDesktopUI() && !Panel.IsNone() && PanelBuiltSize.X>0 && RootFrame
+        && (!PanelBuiltSize.Equals(ViewSize,.5f) || !PanelBuiltScreen.Equals(RootFrame->GetTickSpaceGeometry().GetLocalSize(),.5f))){CloseContextMenu();BuildPanel();}
     if(State==EACESessionState::CharacterSelect && LastRosterSize!=Client->GetCharacters().Num())
     {LastRosterSize=Client->GetCharacters().Num();if(Panel=="Characters")BuildPanel();}
     MonitorMemory();
     RefreshCards();
-    if(State!=EACESessionState::InWorld){if(bLogOpen)SetLogOpen(false);return;}
-    UpdateGestures();
+    if(State!=EACESessionState::InWorld){if(bLogOpen)SetLogOpen(false);if(bMenuOpen)CloseContextMenu();return;}
+    if(ACEMobile::IsDesktopUI())
     {
+        // Mac: the chat stays docked; moving with the keyboard stops a buff queue.
+        if(!bLogOpen)SetLogOpen(true);
+        const bool Moving=!IsBlockingMovement() && (ACEInputBindings::Down(PC,EKeys::W) || ACEInputBindings::Down(PC,EKeys::S)
+            || ACEInputBindings::Down(PC,EKeys::A) || ACEInputBindings::Down(PC,EKeys::D) || ACEInputBindings::Down(PC,EKeys::Q) || ACEInputBindings::Down(PC,EKeys::E));
+        UpdateBuffs(Moving);
+    }
+    else
+    {
+        UpdateGestures();
         float F=0,R=0,T=0;bool Run=true;MovementCommand(F,R,T,Run);
         UpdateBuffs(F!=0 || R!=0 || T!=0);
     }
@@ -674,6 +732,17 @@ void UACEMobileWidget::BuildPanel()
         else ClosePanel();
     };
     const bool bModalPage=Page=="Characters" || Page=="Confirmation" || Page=="Create character" || Page=="Confirm logout";
+    // Mac pages (game menu, keyboard shortcuts, interface).
+    if(ACEMobile::IsDesktopUI())
+    {
+        FString Subtitle;TSharedPtr<SWidget> Accessory;
+        if(TSharedPtr<SWidget> Desk=BuildDesktopPage(Page,Subtitle,Accessory))
+        {
+            const bool bMenu=Page=="Menu";
+            ShowSheet(bMenu?TEXT("Asheron's Call"):Page=="Shortcuts"?TEXT("Keyboard shortcuts"):Title,Subtitle,Desk.ToSharedRef(),CloseSheet,Accessory,false,bMenu,bMenu,true);
+            return;
+        }
+    }
     // Pages rebuilt with the kit get the sheet directly (no legacy scaling).
     {
         FString Subtitle;TSharedPtr<SWidget> Accessory;
@@ -1100,6 +1169,7 @@ void UACEMobileWidget::BuildCharacterCreation(TSharedRef<SVerticalBox> Body)
 
 void UACEMobileWidget::ShowSheet(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TFunction<void()> OnClose,TSharedPtr<SWidget> Accessory,bool bWide,bool bModal,bool bAlert,bool bScroll,bool bForm)
 {
+    if(ACEMobile::IsDesktopUI()){ShowDesktopSheet(Title,Subtitle,Body,OnClose,Accessory,bWide,bModal,bAlert,bScroll,bForm);return;}
     // Same scale as the HUD (ViewSize is the safe area in logical units), but the frame
     // covers the whole screen so a sheet can bleed to the right, top and bottom edges.
     const FMargin InsetPx=ACEMobileSafeArea::InsetsPixels();

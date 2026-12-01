@@ -1,0 +1,80 @@
+# Mac interface review
+
+Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`). Scope: a Mac interface for AC:Unreal built from the iPhone UI kit, so the same character can be played on the iPhone and the Mac with an interface designed for each. Design and sources: `Docs/macOS/DESIGN.md`.
+
+**Status:** compiled and run on Linux (UE 5.8.4 editor build, offscreen Vulkan), logged in to a LAN ACE server, with screenshots of every main window. **It has not been built or played on a Mac.** Mac-only code paths are unchanged or small (see "Not verified").
+
+## How to try it
+
+- **Mac app:** `Unreal/Build/Mac/build_mac.sh [--open]`. This is BuildCookRun for Mac (Development, Apple silicon), then `Finalize-App.py` (branding, ad hoc signature). It is new and untested; modelled on `Build/iOS/build_ios.sh`.
+- **Defaults:** `Config/Mac/MacACEMobile.ini` turns the Mac interface on for Mac builds. `-ACEClassicUI` starts the retail interface, and so does Interface → "Use the retail interface" after a restart.
+- **Other platforms:** `-ACEMacUI` turns it on in any desktop build, which is how it was checked on Linux.
+- **Preview:** `Unreal/Build/Mac/preview_mac_ui.sh PAGE` logs in to a local ACE server with a preview account and saves a screenshot. Pages: a window name, `Menu`, `Target`, `Context`, `Combat`, `Tooltip`, `Characters`, or nothing for the HUD. The iPhone preview (`Build/iOS/preview_mac.sh`) still shows the touch HUD, because `-ACEPreviewIOS` turns the Mac interface off.
+
+## What changed
+
+- **Mode** (`ACEMobileSettings`): `bDesktopUI`, `InterfaceSize` and `bSidebar` settings, and `ACEMobile::IsDesktopUI()`. It is never on for iPhone or Android. Command-line flags are parsed once.
+- **Sizing:** `ACEMobile::DesktopLogicalSize` measures the HUD in points from the window's pixel size and DPI scale: 1.6 kit units per point at Medium. The iPhone pages keep their numbers: 44-unit targets become 27.5 pt and body text about 14 pt. HUD groups keep a constant physical size on any window or display, as Apple's game guidance asks.
+- **Input** (`ACEPlayerController`, `IsDesktopKitActive`): the desktop keyboard path drives movement, jump, mouse look and world clicks, and hover names stay on. The iPhone joystick, gestures and auto-run don't. Open windows no longer stop the movement keys; only typing does.
+  - The retail F-key panel toggles open kit windows (`UACEMobileWidget::DesktopKey`). The hidden retail panels no longer toggle behind them (`PollInterfaceKeyboardActions`).
+- **HUD** (`Private/Mobile/ACEMobileDesktop.cpp`):
+  - Vitals with name, level and XP, and a buff row with time left.
+  - Target bar with ‹ › and a right-click menu; radar with a north marker; a glass toolbar with help tags.
+  - Action bar: the retail shortcut bar, or the spell tab in magic mode, with key caps from the live keymap. Stance, Attack (hold for power), attack height, power and jump-charge lines.
+  - Low-health edge and a Heal button; context menus.
+  - It is painted like the iPhone HUD. Clicks on it are taken, and every other click goes on to the world.
+- **Windows:** one game window anchored on the right, with a sidebar (You, World, People, Tools, Settings) and a macOS-style title bar (close dot, sidebar toggle, back, title and subtitle, accessory). Dialogs (game menu, characters, confirmations) are centred over a dim. A window rebuilds when the window size or interface size changes.
+- **Mac pages:** game menu (Esc), Keyboard shortcuts (built from the live bindings), Interface (size, sidebar, retail interface).
+- **Kit** (`ACEMobileKit`):
+  - Mac palette (dark glass, 95%/72% labels, gold switches), hover states, and right-click in place of long press.
+  - No press dip or long-press timer; sentence-case section headers.
+  - "Tap/long-press" in page text becomes "click/right-click"; ⌘⌥⌃⇧ are spelled out (Cmd-W), because the bundled fonts lack those glyphs.
+- **Chat:** docked bottom left, always open. Return or / focuses it and Esc leaves it. No speech cards over the world.
+- **Same character on two devices:**
+  - The iPhone now reconnects by itself only after an absence under 5 minutes. After a longer one it returns to the lobby instead of logging in, because ACE's login signs out the other session (`account_login_boots_in_use`), which would kick a Mac that took over the character.
+  - A session that is signed out because the account logged in elsewhere now says so.
+  - The "already logged in" message says that retrying in a few seconds usually works.
+- **Build fix:** `ACEMobileHotkeys.cpp`'s anonymous `Panels` clashed with `ACEMobileHUD.cpp` in a unity build, which broke the Linux editor build of `ios-port`. It is renamed `HotkeyPanels`.
+- **Tests:** `Private/Tests/ACEMobileDesktopTests.cpp`:
+  - `ACE.Mobile.Desktop.Size`: point sizing on 1x and Retina, UMG scaling, interface size, minimum window.
+  - `ACE.Mobile.Desktop.KeyLabels`: modifier spelling and click wording.
+  - `ACE.Mobile.Desktop.HUDLayout`: HUD groups stay on screen and apart at 1280x720, 1470x956, 1920x1080, 1024x768 and 640x360 pt.
+
+## Validation
+
+- **Linux build:** `ACUnrealEditor Linux Development` builds with UE 5.8.4. The three new tests pass with and without `-ACEMacUI`.
+- **Screenshots:** headless at 1440x900 against the LAN ACE server, with a new `Previewer` character in its starting area: HUD, Inventory, Character, Spellbook, Options, Keyboard shortcuts, game menu, target context menu, war mode, a toolbar help tag and character select. They drove these fixes:
+  - HUD text was under 10 pt.
+  - The wide window was too wide.
+  - ⌘ didn't render in the fonts.
+  - Character select was laid out before the window settled.
+  - The target bar and chat overlapped other groups in small windows.
+- **Not exercised:** real keyboard and mouse input (the headless runs have none), dragging, the buff queue, vendors and trade, and Retina scaling (covered only by the unit test).
+
+## Not verified (needs a Mac)
+
+- The Mac build itself: Xcode, `build_mac.sh`, cooking and signing.
+- **⌘ shortcuts:** they rely on `FInputChord::bCmd` reaching `AACEPlayerController::InputKey` (⌘W, ⌘[, ⌘, , ⌘F, ⌘1–5, ⌃⌘S). UE's Mac menu bar may claim ⌘Q and ⌘H first, which is intended.
+- **Retina:** `SWindow::GetDPIScaleFactor()` should be 2 with high DPI on, so HUD size should match on Retina and external displays.
+- **Text fields and fullscreen:** that Esc leaves the chat field, and the existing fullscreen notch fix (`ACEDesktopDisplay`) together with the kit windows.
+- **Mouse:** whether the retail hardware cursor and the system arrow over kit windows (`SKitPressable` sets the default cursor) look right together.
+
+## Limits and follow-up work
+
+- **Older tests:** `ACE.Mobile.LayoutAndUpdates` and `ACE.Mobile.TouchAndMenus` fail, as they already did on `ios-port`. They assert the Android-era touch layout (turn keys, 168-unit D-pad, an Inspect control) that the iPhone commit replaced. They need updating for layout version 7. See "Baseline tests" below.
+- **Not built:** a native menu bar (View → Enter Full Screen, Window, Help), detachable or multiple windows, drag and drop to the action bar, a map window, and gamepad layouts.
+- **Shared rows:** the sidebar's World pages (Loot, Vendor, Trade, Salvage) are always listed, even with nothing open. On iPhone they are reached from the Menu.
+- **Sizes:** HUD font sizes are multiplied by 1.3 in `DesktopPaint` to stay above 10 pt. Interface → Size scales everything.
+- **Settings:** client settings (hotkeys, layout, interface size) are per device; characters, inventory, spells and the retail shortcut bar are on the server.
+
+## Baseline tests
+
+`ios-port` at `b6a14b4ad`, with only the unity-build rename so it compiles on Linux, was run with the same command on the same machine: `Automation RunTests ACE.Mobile`, `-nullrhi`. It fails `ACE.Mobile.LayoutAndUpdates` and `ACE.Mobile.TouchAndMenus` with the same six assertions as `mac-ui`:
+
+- turn keys
+- the second-finger turn
+- the 168-unit D-pad
+- Inspect in old layouts
+- retail DAT resources (no DAT files at the test path)
+
+The failures come from the iPhone commit, not from this branch. `ACE.Mobile.ControlLayoutPersistence` passes on both.

@@ -801,6 +801,12 @@ void AACEPlayerController::SetInputMode(const FInputModeDataBase& InData)
 
 bool AACEPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+ if(IsDesktopKitActive() && MobileWidget && Params.Event==IE_Pressed && !Params.Key.IsMouseButton())
+ {
+  // Mac interface: window keys (Cmd-W, Cmd-comma, Cmd-1...), retail panel keys and chat.
+  const auto M=FSlateApplication::Get().GetModifierKeys();
+  if(MobileWidget->DesktopKey(FInputChord(Params.Key,M.IsShiftDown(),M.IsControlDown(),M.IsAltDown(),M.IsCommandDown())))return true;
+ }
  if(IsMobileActive() && MobileWidget && (Params.Key==EKeys::Android_Back || Params.Key==EKeys::Escape))
  {
   if(Params.Event==IE_Pressed)
@@ -931,8 +937,10 @@ void AACEPlayerController::PlayerTick(float DeltaTime)
 	auto* VR = GetPawn() ? GetPawn()->FindComponentByClass<UACEVRComponent>() : nullptr;
 	const bool bVR = VR && VR->IsActive();
     const bool bMobile = IsMobileActive();
+    // Mac interface: kit HUD and windows, but desktop keyboard, mouse look and world clicks.
+    const bool bDesktopKit = bMobile && IsDesktopKitActive();
     UpdateMobileInterface();
-	if (DesktopPointer) DesktopPointer->Update(!bVR && !bMobile);
+	if (DesktopPointer) DesktopPointer->Update(!bVR && (!bMobile || bDesktopKit));
 	if (Client) if (auto* Manager=Client->GetUIElementManager())
 		Manager->SetQuickShowUi(!bVR && Client->GetSessionState()==EACESessionState::InWorld
 			&& FSlateApplication::IsInitialized() && FSlateApplication::Get().IsActive()
@@ -1117,7 +1125,7 @@ void AACEPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
-	if (!bVR && !bMobile) { PollObjectHover(); PollObjectClick(); }
+	if (!bVR && (!bMobile || bDesktopKit)) { PollObjectHover(); PollObjectClick(); }
 	UpdateObjectHighlights(true,!bVR);
 
 	// Poll logical actions through the retail/rebound keymap: W/X forward/back,
@@ -1143,7 +1151,7 @@ void AACEPlayerController::PlayerTick(float DeltaTime)
 	bRunning = !ACEInputBindings::Down(this, EKeys::LeftShift);
 
 	UpdateKeyboardAutoRun(F, ACEInputBindings::Down(this, EKeys::NumLock));
-    if(bMobile && MobileWidget)
+    if(bMobile && !bDesktopKit && MobileWidget)
     {
         MobileWidget->MovementCommand(F,R,T,bRunning);bAutoRun=false;
         MobileLook(MobileWidget->ConsumeLook());
@@ -1153,7 +1161,7 @@ void AACEPlayerController::PlayerTick(float DeltaTime)
 	// DAT HUD owns this when GameHUDWidget is inactive.
 
 	// Retail Space: hold to charge jump bar, release to Jump (0xF61B).
-	const bool bSpaceDown = bVR ? VR->IsJumpHeld() : bMobile ? (MobileWidget && MobileWidget->IsJumpHeld()) : ACEInputBindings::Down(this, EKeys::SpaceBar) && !bChatFocused;
+	const bool bSpaceDown = bVR ? VR->IsJumpHeld() : (bMobile && !bDesktopKit) ? (MobileWidget && MobileWidget->IsJumpHeld()) : ACEInputBindings::Down(this, EKeys::SpaceBar) && !bChatFocused;
 	if (!bVR && bSpaceDown && !bSpaceWasDown)
 	{
 		BeginJumpCharge();
@@ -4081,7 +4089,7 @@ void AACEPlayerController::ResetCameraToRetailDefaults(USpringArmComponent* Boom
 	ApplyCameraOffset(Boom,
 		ACECameraRetail::DefaultOffsetYAc,
 		ACECameraRetail::DefaultOffsetZAc,
-		ACECameraRetail::DefaultPitchDegrees() + (IsMobileActive() ? 9.f : 0.f),
+		ACECameraRetail::DefaultPitchDegrees() + (IsMobileActive() && !IsDesktopKitActive() ? 9.f : 0.f),
 		false);
 	if (APawn* P = GetPawn())
 	{
@@ -4872,7 +4880,7 @@ void AACEPlayerController::EnableGameplayViewportShadows()
 
 void AACEPlayerController::EnsureRetailMouseCursor()
 {
-	if (IsVRActive() || IsMobileActive()) { bShowMouseCursor = false; return; }
+	if (IsVRActive() || (IsMobileActive() && !IsDesktopKitActive())) { bShowMouseCursor = false; return; }
 	const float CursorScale = ACERuntimeOptions::Get(TEXT("CursorScale"));
 	if(NativeCursor)NativeCursor->SetScale(CursorScale);
 	if (MouseCursorWidget) MouseCursorWidget->SetCursorScale(CursorScale);
@@ -8244,6 +8252,8 @@ bool AACEPlayerController::IsMouseOverBlockingUI() const
 	// Must use absolute desktop coords — GetMousePosition() is viewport-local and made
 	// LocateWindowUnderMouse always hit the wrong Visible chrome (blocking all world picks).
 	const FVector2D ScreenPos = FSlateApplication::Get().GetCursorPos();
+	// Mac interface: painted HUD elements (bars, radar, action bar) are not Slate controls.
+	if (IsDesktopKitActive() && MobileWidget && MobileWidget->IsPointerOverHUD()) return true;
 
 	// DAT-driven HUD: full-screen canvas uses SelfHitTestInvisible image chrome, so Slate
 	// path often misses SBorder. Hit-test the element tree so spell/panel clicks don't

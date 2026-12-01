@@ -11,7 +11,7 @@ namespace ACELoginErrors
         const TCHAR* Reason = nullptr;
         switch (Code)
         {
-        case 0x01: Reason = TEXT("This account is already logged in on this server. Log out of the other client, or wait for its disconnected session to expire, then try again."); break;
+        case 0x01: Reason = TEXT("This account is already logged in on this server, on another device or client. Most servers sign that session out now: try again in a few seconds. Otherwise log out of the other client first."); break;
         case 0x03: Reason = TEXT("The server could not load your account information. Try again in a few minutes."); break;
         case 0x04:
         case 0x08: Reason = TEXT("The server disconnected. It may be restarting or unavailable. Try again in a few minutes."); break;

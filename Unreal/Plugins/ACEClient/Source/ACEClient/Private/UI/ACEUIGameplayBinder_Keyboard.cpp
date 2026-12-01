@@ -16,6 +16,7 @@
 #include "Misc/Paths.h"
 #include "ACEClientSubsystem.h"
 #include "ACEPlayerController.h"
+#include "Mobile/ACEMobileSettings.h"
 #include "ACEOpcodes.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/HorizontalBox.h"
@@ -430,6 +431,14 @@ void UACEUIGameplayBinder::PollInterfaceKeyboardActions(APlayerController* PC)
  ACEInputBindings::SetCombatContext(CombatMode);
  if(!Client||!PC||ACEInputBindings::IsEditing()||ACEInputBindings::IsTextEntryFocused()||IsChatEntryFocused())return;
  auto Pressed=[&](const TCHAR* Name){return ACEInputBindings::Pressed(PC,ACEInputBindings::Action(Name));};
+ // Mac interface: these keys open kit windows instead (UACEMobileWidget::UpdateDesktopKeys);
+ // the hidden retail panels must not toggle behind them.
+ if(ACEMobile::IsDesktopUI())
+ {
+  if(Pressed(TEXT("LOGOUT")))Client->Logout();
+  if(Pressed(TEXT("CaptureScreenshot")))RequestGameplayScreenshot();
+  return;
+ }
  if(ACEInputBindings::Pressed(PC,EKeys::I))ToggleGameplayPanel(TEXT("InventoryPanel_Field"));
  if(ACEInputBindings::Pressed(PC,EKeys::P))ToggleGameplayPanel(TEXT("SkillManagementPanel_Field"),TEXT("AttributePage"));
  if(ACEInputBindings::Pressed(PC,EKeys::M))ToggleGameplayPanel(TEXT("SpellManagementPanel_Field"),TEXT("SpellbookPage"));

@@ -1,4 +1,5 @@
 #include "Mobile/ACEMobileKit.h"
+#include "Mobile/ACEMobileSettings.h"
 #include "Engine/Texture2D.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
@@ -21,18 +22,22 @@ namespace Color
 // iOS 17/18 dark-mode system colors (sRGB hex; FLinearColor(FColor) converts), with
 // AC gold as the app tint. Sheets are the elevated grouped background, cards the
 // secondary grouped background, as in Settings.
-FLinearColor Material(){return FLinearColor(FColor(0x1C,0x1C,0x1E,0xF2));}
-FLinearColor MaterialThick(){return FLinearColor(FColor(0x1C,0x1C,0x1E,0xF7));}
-FLinearColor Card(){return FLinearColor(FColor(0x2C,0x2C,0x2E));}
-FLinearColor Stroke(){return FLinearColor(1,1,1,.08f);}
-FLinearColor Separator(){return FLinearColor(FColor(0x54,0x54,0x58,0x99));}
-FLinearColor Fill(){return FLinearColor(FColor(0x3A,0x3A,0x3C));}
-FLinearColor FillPressed(){return FLinearColor(FColor(0x48,0x48,0x4A));}
-FLinearColor Label(){return FLinearColor(FColor(0xFF,0xFF,0xFF));}
+// Mac interface: dark glass chrome (#1E1E1E) with lighter content wells, white
+// hairlines, and labels at 95% / 72% white (bright enough over a game world).
+FLinearColor Material(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x1E,0x1E,0x1E,0xE0)):FLinearColor(FColor(0x1C,0x1C,0x1E,0xF2));}
+FLinearColor MaterialThick(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x1E,0x1E,0x1E,0xEB)):FLinearColor(FColor(0x1C,0x1C,0x1E,0xF7));}
+FLinearColor Card(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x2A,0x2A,0x2C,0xF2)):FLinearColor(FColor(0x2C,0x2C,0x2E));}
+FLinearColor Stroke(){return FLinearColor(1,1,1,ACEMobile::IsDesktopUI()?.10f:.08f);}
+FLinearColor Separator(){return ACEMobile::IsDesktopUI()?FLinearColor(1,1,1,.10f):FLinearColor(FColor(0x54,0x54,0x58,0x99));}
+FLinearColor Fill(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x3A,0x3A,0x3C,0xE6)):FLinearColor(FColor(0x3A,0x3A,0x3C));}
+FLinearColor FillPressed(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x2E,0x2E,0x30)):FLinearColor(FColor(0x48,0x48,0x4A));}
+FLinearColor FillHover(){return FLinearColor(FColor(0x4A,0x4A,0x4D,0xF0));}
+FLinearColor Hover(){return FLinearColor(1,1,1,.07f);}
+FLinearColor Label(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0xF2,0xF2,0xF2)):FLinearColor(FColor(0xFF,0xFF,0xFF));}
 // Readable text is always bright: no grey-on-grey. Secondary and footnote text are
 // near-white (over 9:1 on cards); only disabled controls use a mid grey.
-FLinearColor Secondary(){return FLinearColor(FColor(0xE5,0xE5,0xEA));}
-FLinearColor Tertiary(){return FLinearColor(FColor(0xC7,0xC7,0xCC));}
+FLinearColor Secondary(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0xB8,0xB8,0xBA)):FLinearColor(FColor(0xE5,0xE5,0xEA));}
+FLinearColor Tertiary(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x9C,0x9C,0xA0)):FLinearColor(FColor(0xC7,0xC7,0xCC));}
 FLinearColor Disabled(){return FLinearColor(FColor(0x8E,0x8E,0x93));}
 FLinearColor Accent(){return FLinearColor(FColor(0xE8,0xB9,0x3C));}     // AC gold tint
 FLinearColor AccentFill(){return FLinearColor(FColor(0xE8,0xB9,0x3C,0x33));}
@@ -118,18 +123,26 @@ public:
     {
         SetCanTick(true);
         SetRenderTransformPivot(FVector2D(.5f,.5f));
+        bDesktop=ACEMobile::IsDesktopUI();
+        if(bDesktop)SetCursor(EMouseCursor::Default);
         const bool Filled=A._Filled;
         ChildSlot[SNew(SBox).Padding(A._HitPad)[SNew(SKitBox).Radius(A._Radius)
-            .Fill_Lambda([this,Filled](){return bPressed?Color::FillPressed():Filled?Color::Fill():FLinearColor::Transparent;})
+            .Fill_Lambda([this,Filled]()
+            {
+                if(bPressed)return Color::FillPressed();
+                // Mac: controls brighten under the pointer (only when they do something).
+                if(bDesktop && IsHovered() && (OnTap || OnLongPress))return Filled?Color::FillHover():Color::Hover();
+                return Filled?Color::Fill():FLinearColor::Transparent;
+            })
             [A._Content.Widget]]];
     }
     void Tick(const FGeometry&,const double Now,const float Delta)override
     {
         // Pressed controls dip slightly, then spring back.
-        const float Want=bPressed?.96f:1.f;
+        const float Want=bPressed && !bDesktop?.96f:1.f;
         if(!FMath::IsNearlyEqual(Scale,Want,.001f))
         {Scale=FMath::FInterpTo(Scale,Want,Delta,bPressed?30.f:18.f);SetRenderTransform(FSlateRenderTransform(FScale2D(Scale)));}
-        if(bPressed && !bLongFired && OnLongPress && FPlatformTime::Seconds()-PressTime>=.45)
+        if(!bDesktop && bPressed && !bLongFired && OnLongPress && FPlatformTime::Seconds()-PressTime>=.45)
         {bLongFired=true;bPressed=false;Haptic(EHaptic::Medium);OnLongPress();}
         if(bPressed && FPlatformTime::Seconds()-PressTime>8)bPressed=false; // lost release (a scroll captured it)
     }
@@ -144,12 +157,22 @@ public:
     FReply OnTouchStarted(const FGeometry&,const FPointerEvent& E)override{return Begin(E.GetScreenSpacePosition());}
     FReply OnTouchMoved(const FGeometry&,const FPointerEvent& E)override{return Move(E.GetScreenSpacePosition());}
     FReply OnTouchEnded(const FGeometry&,const FPointerEvent&)override{return End();}
-    FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E)override{return E.GetEffectingButton()==EKeys::LeftMouseButton?Begin(E.GetScreenSpacePosition()):FReply::Unhandled();}
+    FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E)override
+    {
+        // Mac: right-click does what a long press does on the iPhone (appraise, assign, actions).
+        if(bDesktop && E.GetEffectingButton()==EKeys::RightMouseButton && OnLongPress){bRightDown=true;return FReply::Handled();}
+        return E.GetEffectingButton()==EKeys::LeftMouseButton?Begin(E.GetScreenSpacePosition()):FReply::Unhandled();
+    }
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& E)override{return Move(E.GetScreenSpacePosition());}
-    FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent& E)override{return E.GetEffectingButton()==EKeys::LeftMouseButton?End():FReply::Unhandled();}
-    void OnMouseLeave(const FPointerEvent&)override{bPressed=false;}
+    FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent& E)override
+    {
+        if(bRightDown && E.GetEffectingButton()==EKeys::RightMouseButton){bRightDown=false;if(OnLongPress)OnLongPress();return FReply::Handled();}
+        return E.GetEffectingButton()==EKeys::LeftMouseButton?End():FReply::Unhandled();
+    }
+    void OnMouseLeave(const FPointerEvent&)override{bPressed=false;bRightDown=false;}
     bool bPressed=false;
 private:
+    bool bDesktop=false,bRightDown=false;
     bool bLongFired=false;
     float Scale=1.f;
     FVector2D Start=FVector2D::ZeroVector;
@@ -165,9 +188,52 @@ TSharedRef<SWidget> IconImage(UTexture2D* Texture,float Size)
 }
 }
 
+FString KeyGlyphs(const FString& Value)
+{
+    // Roboto (and the engine's fallback font) has no ⌘ ⌥ ⌃ glyphs: spell them out.
+    if(Value.IsEmpty())return Value;
+    static const TPair<TCHAR,const TCHAR*> Mods[]={{TEXT('⌃'),TEXT("Ctrl")},{TEXT('⌥'),TEXT("Option")},{TEXT('⇧'),TEXT("Shift")},{TEXT('⌘'),TEXT("Cmd")}};
+    FString Out;Out.Reserve(Value.Len()+8);
+    for(int32 I=0;I<Value.Len();++I)
+    {
+        const TCHAR* Word=nullptr;
+        for(const auto& M:Mods)if(Value[I]==M.Key)Word=M.Value;
+        if(!Word){Out.AppendChar(Value[I]);continue;}
+        Out+=Word;
+        // "⌘W" -> "Cmd-W"; a modifier on its own ("⇧" for walk) stays a word.
+        if(I+1<Value.Len() && !FChar::IsWhitespace(Value[I+1]))Out.AppendChar(TEXT('-'));
+    }
+    return Out;
+}
+FString PointerWording(const FString& Value)
+{
+    // The iPhone pages say "tap" and "long-press"; on the Mac that is click and right-click.
+    if(!ACEMobile::IsDesktopUI() || Value.IsEmpty())return Value;
+    static const TPair<const TCHAR*,const TCHAR*> Words[]={
+        {TEXT("Long-press"),TEXT("Right-click")},{TEXT("long-press"),TEXT("right-click")},{TEXT("Long press"),TEXT("Right-click")},{TEXT("long press"),TEXT("right-click")},
+        {TEXT("Double-tap"),TEXT("Double-click")},{TEXT("double-tap"),TEXT("double-click")},
+        {TEXT("Tapping"),TEXT("Clicking")},{TEXT("tapping"),TEXT("clicking")},{TEXT("Tapped"),TEXT("Clicked")},{TEXT("tapped"),TEXT("clicked")},
+        {TEXT("Taps"),TEXT("Clicks")},{TEXT("taps"),TEXT("clicks")},{TEXT("Tap"),TEXT("Click")},{TEXT("tap"),TEXT("click")}};
+    FString Out=KeyGlyphs(Value);
+    for(const auto& W:Words)
+    {
+        const int32 Len=FCString::Strlen(W.Key);
+        int32 From=0;
+        while(true)
+        {
+            const int32 At=Out.Find(W.Key,ESearchCase::CaseSensitive,ESearchDir::FromStart,From);
+            if(At==INDEX_NONE)break;
+            const bool StartOk=At==0 || !FChar::IsAlpha(Out[At-1]);
+            const bool EndOk=At+Len>=Out.Len() || !FChar::IsAlpha(Out[At+Len]);
+            if(StartOk && EndOk){Out=Out.Left(At)+W.Value+Out.Mid(At+Len);From=At+FCString::Strlen(W.Value);}
+            else From=At+Len;
+        }
+    }
+    return Out;
+}
 TSharedRef<SWidget> Text(const FString& Value,const FSlateFontInfo& Font,FLinearColor Color,bool bWrap)
 {
-    auto T=SNew(STextBlock).Text(FText::FromString(Value)).Font(Font).ColorAndOpacity(Color);
+    auto T=SNew(STextBlock).Text(FText::FromString(PointerWording(Value))).Font(Font).ColorAndOpacity(Color);
     if(bWrap)T->SetAutoWrapText(true);else T->SetOverflowPolicy(ETextOverflowPolicy::Ellipsis);
     return T;
 }
@@ -198,7 +264,10 @@ TSharedRef<SWidget> Button(const FString& Label,TFunction<void()> OnTap,EButton 
     {
         auto Holder=MakeShared<TWeakPtr<SKitPressable>>();
         auto P=SNew(SKitPressable).Radius(ControlRadius).Filled(false)[SNew(SKitBox).Radius(ControlRadius)
-            .Fill_Lambda([Holder,bEnabled](){if(!bEnabled)return Color::Fill();auto Pin=Holder->Pin();return Pin && Pin->bPressed?Color::Accent()*FLinearColor(.8f,.8f,.8f,1):Color::Accent();})[Label_]];
+            .Fill_Lambda([Holder,bEnabled](){if(!bEnabled)return Color::Fill();auto Pin=Holder->Pin();
+                if(Pin && Pin->bPressed)return Color::Accent()*FLinearColor(.8f,.8f,.8f,1);
+                if(Pin && ACEMobile::IsDesktopUI() && Pin->IsHovered())return Color::Accent()*FLinearColor(1.1f,1.1f,1.1f,1);
+                return Color::Accent();})[Label_]];
         *Holder=P;
         if(bEnabled)P->OnTap=MoveTemp(OnTap);
         return P;
@@ -235,7 +304,8 @@ TSharedRef<SWidget> Switch(bool bOn,TFunction<void()> OnToggle,bool bEnabled)
 {
     // iOS switch: 70x42 track (gold when on), 36-unit knob; 60-unit touch area.
     auto Knob=SNew(SBox).WidthOverride(36).HeightOverride(36)[SNew(SKitBox).Radius(18).Fill(bEnabled?FLinearColor::White:Color::Disabled())];
-    auto Track=SNew(SKitBox).Radius(21).Fill(bOn?(bEnabled?Color::Success():Color::Success().CopyWithNewOpacity(.4f)):FLinearColor(FColor(0x39,0x39,0x3D))).Padding(FMargin(3))
+    const FLinearColor OnColor=ACEMobile::IsDesktopUI()?Color::Accent():Color::Success();
+    auto Track=SNew(SKitBox).Radius(21).Fill(bOn?(bEnabled?OnColor:OnColor.CopyWithNewOpacity(.4f)):FLinearColor(FColor(0x39,0x39,0x3D))).Padding(FMargin(3))
         [SNew(SBox).WidthOverride(64).HeightOverride(36).HAlign(bOn?HAlign_Right:HAlign_Left)[Knob]];
     auto P=SNew(SKitPressable).Radius(21).Filled(false).HitPad(FMargin(0,9))[Track];
     if(bEnabled)P->OnTap=[OnToggle](){Haptic(EHaptic::Selection);OnToggle();};
@@ -299,7 +369,12 @@ TSharedRef<SWidget> Row(const FRow& R)
 TSharedRef<SWidget> Section(const FString& Header,const TArray<TSharedRef<SWidget>>& Rows,const FString& Footer)
 {
     auto Box=SNew(SVerticalBox);
-    if(!Header.IsEmpty())Box->AddSlot().AutoHeight().Padding(16,14,16,6)[Text(Header.ToUpper(),Font::SectionHeader(),Color::Tertiary())];
+    if(!Header.IsEmpty())
+    {
+        // macOS (System Settings): sentence case, semibold, in the label colour.
+        if(ACEMobile::IsDesktopUI())Box->AddSlot().AutoHeight().Padding(6,16,16,8)[Text(Header,Font::Headline(),Color::Label())];
+        else Box->AddSlot().AutoHeight().Padding(16,14,16,6)[Text(Header.ToUpper(),Font::SectionHeader(),Color::Tertiary())];
+    }
     auto Group=SNew(SVerticalBox);
     for(int32 I=0;I<Rows.Num();++I)
     {
@@ -448,6 +523,30 @@ TSharedRef<SWidget> SideSheet(TSharedRef<SWidget> Content,TSharedPtr<SWidget>* O
 void DismissSideSheet(const TSharedPtr<SWidget>& Slide)
 {
     if(Slide)StaticCastSharedPtr<SKitSlide>(Slide)->Play(0,1.f,.22f,false);
+}
+TSharedRef<SWidget> ToolButton(const FString& Glyph,const FString& Help,TFunction<void()> OnClick,float Size,bool bSelected)
+{
+    auto P=SNew(SKitPressable).Radius(Size*.5f).Filled(false)
+        [SNew(SKitBox).Radius(Size*.5f).Fill(bSelected?Color::AccentFill():FLinearColor::Transparent)
+            [SNew(SBox).WidthOverride(Size).HeightOverride(Size).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                [Text(Glyph,Font::Headline(),bSelected?Color::Accent():Color::Label())]]];
+    P->OnTap=MoveTemp(OnClick);
+    if(!Help.IsEmpty())P->SetToolTipText(FText::FromString(KeyGlyphs(Help)));
+    return P;
+}
+TSharedRef<SWidget> CloseDot(TFunction<void()> OnClick)
+{
+    // macOS close button: a 14 pt red dot that shows its x under the pointer.
+    auto Holder=MakeShared<TWeakPtr<SKitPressable>>();
+    auto P=SNew(SKitPressable).Radius(14).Filled(false).HitPad(FMargin(4))
+        [SNew(SKitBox).Radius(11).Fill(FLinearColor(FColor(0xFF,0x5F,0x57))).Edge(FLinearColor(0,0,0,.18f))
+            [SNew(SBox).WidthOverride(22).HeightOverride(22).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                [SNew(STextBlock).Text(FText::FromString(TEXT("×"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",13))
+                    .ColorAndOpacity_Lambda([Holder](){auto Pin=Holder->Pin();return FSlateColor(FLinearColor(.30f,0,0,Pin && Pin->IsHovered()?.85f:0.f));})]]];
+    *Holder=P;
+    P->OnTap=MoveTemp(OnClick);
+    P->SetToolTipText(FText::FromString(KeyGlyphs(TEXT("Closes this window  ⌘W"))));
+    return P;
 }
 TSharedRef<SWidget> MenuList(const FString& Title,const TArray<FMenuAction>& Actions)
 {

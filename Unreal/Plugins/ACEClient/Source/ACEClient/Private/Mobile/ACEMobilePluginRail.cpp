@@ -13,6 +13,7 @@
 
 void UACEMobileWidget::RefreshPluginRail()
 {
+    if(ACEMobile::IsDesktopUI())return;
     if(!PluginRailHost)return;
     if(ACEMobile::PluginsHidden()){if(RailSize!=FVector2D(-1,-1)){RailSize=FVector2D(-1,-1);PluginRailHost->SetContent(SNullWidget::NullWidget);}return;}
     auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>();if(!Host)return;

@@ -4,6 +4,8 @@
 #include "Mobile/ACEMobileSettings.h"
 #include "ACECharacterCreation.h"
 #include "ACETypes.h"
+#include "Mobile/ACEMobileKit.h"
+#include "Framework/Commands/InputChord.h"
 #include "ACEMobileWidget.generated.h"
 
 class AACEPlayerController;
@@ -61,6 +63,16 @@ public:
     FReply TouchMove(int32 Finger,FVector2D Point);
     FReply TouchEnd(int32 Finger,FVector2D Point,FVector2D Absolute);
     int32 Paint(const FGeometry& Geometry,FSlateWindowElementList& Elements,int32 Layer) const;
+    // ---- Mac interface (Private/Mobile/ACEMobileDesktop.cpp; Docs/macOS/DESIGN.md) ----
+    /** Window and HUD keys (Esc in a text field, Cmd-W, Cmd-[, Cmd-comma, panel keys, chat). True = consumed. */
+    bool DesktopKey(const FInputChord& Chord);
+    /** Pointer on the HUD surface; Unhandled lets the click reach the world (select, mouse look). */
+    FReply DesktopPointerDown(FVector2D Point,FKey Button);
+    FReply DesktopPointerUp(FVector2D Point,FKey Button);
+    void DesktopPointerMove(FVector2D Point);
+    void DesktopPointerLeave();
+    /** True while the pointer is over a HUD element (no world hover names under it). */
+    bool IsPointerOverHUD() const;
     virtual TSharedRef<SWidget> RebuildWidget() override;
     virtual void ReleaseSlateResources(bool Children) override;
     virtual void NativeDestruct() override;
@@ -79,6 +91,7 @@ public:
 private:
     friend class FACEMobileTouchTest;
     friend class FACEMobilePersistenceTest;
+    friend class FACEMobileDesktopLayoutTest;
     // Last fitted/committed layout, used to distinguish edits from temporary
     // relocation or hidden overflow on a different screen or around HUD panels.
     TArray<FACETouchControl> FittedLayout;
@@ -177,7 +190,7 @@ private:
     bool bResumeWanted=false;
     int32 ResumeStage=0; // 0 idle, 1 check, 2 log in, 3 wait for characters, 4 entering world
     int32 ResumeAttempts=0;
-    double ResumeAt=0,ForegroundAt=0;
+    double ResumeAt=0,ForegroundAt=0,BackgroundAt=0;
     FString ResumeStatus;
     FDelegateHandle ForegroundHandle,BackgroundResumeHandle;
     void OnEnterBackground();
@@ -206,6 +219,48 @@ private:
     TMap<int32,FACEAppraisalInfo> Appraisals;
     UFUNCTION() void AppraisalReceived(const FACEAppraisalInfo& Info);
     void BuildComparePage(TSharedRef<SVerticalBox> Body);
+
+    // ---- Mac interface state ----
+    FVector2D DesktopHover=FVector2D(-1,-1);
+    double DesktopHoverSince=0;
+    mutable FName DesktopHoverName;
+    FName DesktopPressName;
+    int32 DesktopPressSlot=INDEX_NONE;
+    FKey DesktopPressButton;
+    TSharedPtr<SBox> MenuHost;          // context menu popover
+    bool bMenuOpen=false;
+    FVector2D PanelBuiltSize=FVector2D::ZeroVector,PanelBuiltScreen=FVector2D::ZeroVector; // sizes the open window was laid out for
+    int32 DesktopPaint(const FGeometry& G,FSlateWindowElementList& Out,int32 Layer) const;
+    /** HUD element under a point: "Vitals", "Target", "TargetPrev", "TargetNext", "Radar", "Tool"(slot),
+     *  "Slot"(slot), "Stance", "Height"(slot), "Attack", "Buff"(slot), "Heal". */
+    FName DesktopHitAt(FVector2D Point,int32& OutSlot) const;
+    TArray<FName> DesktopToolbar() const;
+    FSlateRect DesktopToolRect(int32 Index) const;
+    FSlateRect DesktopVitalsRect() const;
+    FSlateRect DesktopTargetRect() const;
+    FVector2D DesktopRadarCenter() const;
+    float DesktopRadarRadius() const;
+    int32 DesktopSlotCount() const;
+    FSlateRect DesktopSlotRect(int32 Index) const;
+    FSlateRect DesktopStanceRect() const;
+    FSlateRect DesktopAttackRect() const;
+    FSlateRect DesktopHeightRect(int32 Index) const;
+    FSlateRect DesktopBuffRect(int32 Index) const;
+    FSlateRect DesktopChatRect() const;
+    FString DesktopSlotKey(int32 Index) const;
+    FString DesktopHelp(FName Name,int32 Slot) const;
+    void DesktopClick(FName Name,int32 Slot);
+    void DesktopContext(FName Name,int32 Slot,FVector2D Point);
+    void ShowContextMenu(FVector2D Point,const FString& Title,const TArray<struct ACEMobileKit::FMenuAction>& Actions);
+    void CloseContextMenu();
+    /** Game window (sidebar + page) or a centred dialog, in place of the iPhone sheets. */
+    void ShowDesktopSheet(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TFunction<void()> OnClose,TSharedPtr<SWidget> Accessory,bool bWide,bool bModal,bool bAlert,bool bScroll,bool bForm);
+    TSharedRef<SWidget> DesktopSidebar();
+    void FocusChat(const FString& Prefix);
+    void RebuildDesktopLog();
+    FString BindingLabelForChat() const;
+    /** Mac pages: game menu, keyboard shortcuts, interface settings. Null for other pages. */
+    TSharedPtr<SWidget> BuildDesktopPage(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);
 
     // ---- Mac preview harness (development builds only; see Build/iOS/preview_mac.sh) ----
     int32 PreviewStage=0;

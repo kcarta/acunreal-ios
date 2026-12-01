@@ -25,6 +25,8 @@ namespace ACEMobileKit
         ACECLIENT_API FLinearColor Separator();
         ACECLIENT_API FLinearColor Fill();           // controls on a material
         ACECLIENT_API FLinearColor FillPressed();
+        ACECLIENT_API FLinearColor FillHover();      // Mac: filled control under the pointer
+        ACECLIENT_API FLinearColor Hover();          // Mac: borderless control under the pointer
         ACECLIENT_API FLinearColor Label();
         ACECLIENT_API FLinearColor Secondary();
         ACECLIENT_API FLinearColor Tertiary();       // footnotes and section headers (still bright)
@@ -71,6 +73,10 @@ namespace ACEMobileKit
     /** Rounded translucent panel ("material"), optionally with real background blur. */
     ACECLIENT_API TSharedRef<SWidget> Material(TSharedRef<SWidget> Content, float Radius = CardRadius,
         FMargin Padding = FMargin(12), bool bBlur = false, FLinearColor Fill = FLinearColor::Transparent);
+    /** ⌘ ⌥ ⌃ ⇧ as words (Cmd-W, Ctrl-Cmd-S): the bundled fonts have no glyphs for them. */
+    ACECLIENT_API FString KeyGlyphs(const FString& Value);
+    /** Mac: "tap" and "long-press" in page text become "click" and "right-click" (and keys as above). */
+    ACECLIENT_API FString PointerWording(const FString& Value);
     ACECLIENT_API TSharedRef<SWidget> Text(const FString& Value, const FSlateFontInfo& Font, FLinearColor Color, bool bWrap = false);
     /** Texture icon (DAT item / spell art) with an optional rounded tile behind it. */
     ACECLIENT_API TSharedRef<SWidget> Icon(UTexture2D* Texture, float Size, bool bTile = true);
@@ -132,6 +138,11 @@ namespace ACEMobileKit
     ACECLIENT_API TSharedRef<SWidget> SideSheet(TSharedRef<SWidget> Content, TSharedPtr<SWidget>* OutSlide = nullptr, bool bPresent = false);
     /** Slides a sheet made by SideSheet back out to the right. */
     ACECLIENT_API void DismissSideSheet(const TSharedPtr<SWidget>& Slide);
+
+    /** Mac: a borderless round toolbar / title-bar button with a glyph and a help tag. */
+    ACECLIENT_API TSharedRef<SWidget> ToolButton(const FString& Glyph, const FString& Help, TFunction<void()> OnClick, float Size = 44.f, bool bSelected = false);
+    /** Mac: traffic-light close button (red dot, x on hover). */
+    ACECLIENT_API TSharedRef<SWidget> CloseDot(TFunction<void()> OnClick);
 
     /** Context menu action list (shown in a modal popover by the HUD). */
     struct FMenuAction { FString Label; FString Icon; bool bDestructive = false; TFunction<void()> Run; };

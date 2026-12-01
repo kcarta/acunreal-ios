@@ -9,6 +9,10 @@
 namespace
 {
 constexpr int32 MaxResumeAttempts=6;
+// Only reconnect by itself after a short absence. ACE signs out the other session when the
+// same account logs in again, so after a longer break the player may be on the Mac now:
+// the phone must not quietly take the character back. Logging in again stays one tap.
+constexpr double ResumeWindowSeconds=300;
 }
 
 void UACEMobileWidget::OnEnterBackground()
@@ -19,7 +23,7 @@ void UACEMobileWidget::OnEnterBackground()
     ResumeCreds=Client->GetSession()->GetCredentials();
     ResumeCharacter=Me.Name;
     bResumeWanted=!ResumeCreds.Account.IsEmpty();
-    ResumeStage=0;ResumeAttempts=0;
+    ResumeStage=0;ResumeAttempts=0;BackgroundAt=FPlatformTime::Seconds();
 }
 void UACEMobileWidget::OnEnterForeground()
 {
@@ -27,6 +31,8 @@ void UACEMobileWidget::OnEnterForeground()
     // Give the old session a moment: after a short switch it is usually still alive.
     ForegroundAt=FPlatformTime::Seconds();
     ResumeStage=1;ResumeAt=ForegroundAt+3;ResumeStatus.Reset();
+    // After a long absence only check; a dead session goes back to the lobby (stage 1).
+    if(ForegroundAt-BackgroundAt>ResumeWindowSeconds)ResumeAttempts=MaxResumeAttempts;
 }
 void UACEMobileWidget::RetryResume(const TCHAR* Why)
 {
@@ -55,6 +61,14 @@ void UACEMobileWidget::UpdateResume()
         // Healthy: still in the world and the server has talked to us since we came back.
         if(State==EACESessionState::InWorld && Client->GetSession()->GetLastServerPacketAt()>ForegroundAt)
         {ResumeStage=0;bResumeWanted=false;return;}
+        if(ResumeAttempts>=MaxResumeAttempts)
+        {
+            // Long absence: don't log in by itself (that would sign out a Mac playing this character).
+            ResumeStage=0;bResumeWanted=false;Client->GetSession()->Disconnect();
+            ResumeStatus=TEXT("You were away for a while. Log in again to continue; that signs out any other device playing on this account.");
+            LocalLine(ResumeStatus);
+            return;
+        }
         LocalLine(TEXT("The connection was lost while the app was in the background. Reconnecting..."));
         RetryResume(TEXT("connection lost"));
         return;

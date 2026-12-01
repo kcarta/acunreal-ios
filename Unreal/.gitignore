@@ -21,6 +21,8 @@ Saved/
 !/Build/Mac/Application.icns
 !/Build/Mac/Finalize-App.py
 !/Build/Mac/Preview-PluginBar.sh
+!/Build/Mac/build_mac.sh
+!/Build/Mac/preview_mac_ui.sh
 !/Build/Mac/Resources/
 /Build/Mac/Resources/*
 !/Build/Mac/Resources/ACUnreal.Unsandboxed.entitlements

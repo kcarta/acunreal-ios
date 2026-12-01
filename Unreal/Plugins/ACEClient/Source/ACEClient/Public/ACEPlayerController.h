@@ -91,6 +91,8 @@ public:
 	int32 FindNearbyTarget(bool bEnemies, int32 Direction = 0, int32 ExcludeGuid = 0) const;
 	bool IsVRActive() const;
     bool IsMobileActive() const;
+    /** Mac interface: the kit HUD and windows, with desktop keyboard and mouse input. */
+    bool IsDesktopKitActive() const;
     void UpdateMobileInterface();
     void MobileLook(FVector2D Delta);
     /** Selects the object under a screen point. Returns true when an object was hit. */

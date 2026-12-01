@@ -58,9 +58,49 @@ void UACEMobileSettings::ApplyMemorySafeQuality()
     Video->ApplyNonResolutionSettings();Video->SaveSettings();
     UE_LOG(LogTemp,Warning,TEXT("Mobile: lowered saved texture/shadow quality to fit this device's memory (textures %d, shadows %d)"),Video->GetTextureQuality(),Video->GetShadowQuality());
 }
+namespace
+{
+struct FMobileFlags
+{
+    bool Mobile=false,Mac=false,Classic=false,PreviewIOS=false;
+    FMobileFlags()
+    {
+        const TCHAR* Cmd=FCommandLine::Get();
+        Mobile=FParse::Param(Cmd,TEXT("ACEMobile"));Mac=FParse::Param(Cmd,TEXT("ACEMacUI"));
+        Classic=FParse::Param(Cmd,TEXT("ACEClassicUI"));PreviewIOS=FParse::Param(Cmd,TEXT("ACEPreviewIOS"));
+    }
+};
+const FMobileFlags& Flags(){static const FMobileFlags F;return F;}
+}
 bool UACEMobileSettings::IsEnabled()
 {
-    return GetDefault<UACEMobileSettings>()->bEnabled || FParse::Param(FCommandLine::Get(),TEXT("ACEMobile"));
+    const auto& F=Flags();
+#if !PLATFORM_IOS && !PLATFORM_ANDROID
+    if(F.Classic && !F.Mobile && !F.PreviewIOS)return false; // retail desktop interface on request
+    if(F.Mac)return true;
+#endif
+    return GetDefault<UACEMobileSettings>()->bEnabled || F.Mobile || F.PreviewIOS;
+}
+bool ACEMobile::IsDesktopUI()
+{
+#if PLATFORM_IOS || PLATFORM_ANDROID
+    return false;
+#else
+    const auto& F=Flags();
+    if(F.PreviewIOS || F.Classic)return false;
+    if(F.Mac)return true;
+    const auto* S=GetDefault<UACEMobileSettings>();
+    return S->bDesktopUI && S->bEnabled;
+#endif
+}
+FVector2D ACEMobile::DesktopLogicalSize(FVector2D Local,FVector2D Absolute,float Dpi,float InterfaceSize)
+{
+    if(Local.Y<=1 || Absolute.Y<=1)return FVector2D(1600,900);
+    const double Points=Absolute.Y/FMath::Max(.5,double(Dpi));
+    const double Units=Points*DesktopUnitsPerPoint/FMath::Clamp(double(InterfaceSize),.7,1.6);
+    // Very small windows (Apple's minimum is 640x360 pt) still get a usable layout.
+    const double Height=FMath::Max(Units,720.0);
+    return Local*(Height/Local.Y);
 }
 void UACEMobileSettings::ResetLayout()
 {
@@ -93,6 +133,7 @@ void UACEMobileSettings::Sanitize()
 {
     LookSensitivity=FMath::Clamp(FMath::IsFinite(LookSensitivity)?LookSensitivity:.22f,.05f,.8f);
     ControlOpacity=FMath::Clamp(FMath::IsFinite(ControlOpacity)?ControlOpacity:.8f,.25f,1.f);
+    InterfaceSize=FMath::Clamp(FMath::IsFinite(InterfaceSize)?InterfaceSize:1.f,.85f,1.4f);
     if(Controls.IsEmpty() || LayoutVersion<CurrentLayoutVersion)ResetLayout();
     // Hotkey sets for activities; defaults on first use.
     if(HotkeySets.IsEmpty())

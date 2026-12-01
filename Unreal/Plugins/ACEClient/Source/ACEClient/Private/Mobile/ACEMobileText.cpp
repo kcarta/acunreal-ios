@@ -1,6 +1,7 @@
 // iPhone touch HUD: text (feed, pull-down log, speech/tell cards), radar and target-bar helpers.
 // Docs: Unreal/Docs/IOS_PORT_REVIEW.md ("Touch interface"); design: Docs/iOS/DESIGN.md.
 #include "Mobile/ACEMobileWidget.h"
+#include "ACEInputBindings.h"
 #include "Mobile/ACEMobileKit.h"
 #include "ACEPlayerController.h"
 #include "ACEClientSubsystem.h"
@@ -139,6 +140,7 @@ void UACEMobileWidget::RebuildLog()
     LogLines.Reset();LogScroll.Reset();LogEntry.Reset();
     if(!bLogOpen){LogHost->SetContent(SNullWidget::NullWidget);LogHost->SetVisibility(EVisibility::Collapsed);return;}
     LayoutShown=ViewSize;
+    if(ACEMobile::IsDesktopUI()){RebuildDesktopLog();return;}
     const float Width=FMath::Min(600.f,float(ViewSize.X)*.52f),Height=FMath::Max(200.f,JoystickTop()-HudTop-46-8); // keep the joystick free while reading
     namespace K=ACEMobileKit;
     // Round 2: the feed expands in place into the log (kit styling): tabs, lines,
@@ -196,12 +198,15 @@ void UACEMobileWidget::RefreshLogLines()
     for(const auto& Line:Feed)if(LogTabMatches(LogTab,Line.Type))Lines.Add(&Line);
     for(int32 I=FMath::Max(0,Lines.Num()-150);I<Lines.Num();++I)
         LogLines->AddSlot().AutoHeight().Padding(4,2)[SNew(STextBlock).Text(FText::FromString(Lines[I]->Text))
-            .Font(FCoreStyle::GetDefaultFontStyle("Regular",16)).AutoWrapText(true).ColorAndOpacity(Lines[I]->Color)];
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular",ACEMobile::IsDesktopUI()?15:16)).AutoWrapText(true).ColorAndOpacity(Lines[I]->Color)
+            .ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,ACEMobile::IsDesktopUI()?.8f:0.f))];
     if(AtEnd && LogScroll)LogScroll->ScrollToEnd();
 }
 void UACEMobileWidget::RefreshCards()
 {
     if(!CardHost)return;
+    // Mac: the docked chat shows speech and tells; no cards over the world.
+    if(ACEMobile::IsDesktopUI()){Cards.Reset();if(!CardShown.IsEmpty()){CardShown.Reset();CardHost->SetContent(SNullWidget::NullWidget);CardHost->SetVisibility(EVisibility::Collapsed);}return;}
     const double Now=FPlatformTime::Seconds();
     Cards.RemoveAll([Now](const FCard& C){return C.Until<Now;});
     const bool InWorld=Client && Client->GetSessionState()==EACESessionState::InWorld && Panel.IsNone() && !bWheel && !bEditing;
@@ -258,4 +263,42 @@ FString UACEMobileWidget::UseLabel()const
     if(O.ItemType & ACEItemType::Creature)return O.IsAttackable()?TEXT("Use"):TEXT("Talk");
     if(O.IsWorldLootable())return TEXT("Pick up");
     return TEXT("Use");
+}
+
+// Mac: the log is docked bottom left, always open: tabs, lines and a text field.
+// Enter or / starts typing, Return sends, Esc leaves the field (UACEMobileWidget::DesktopKey).
+void UACEMobileWidget::RebuildDesktopLog()
+{
+    namespace K=ACEMobileKit;
+    const FSlateRect R=DesktopChatRect();
+    auto Tabs=K::Segmented({TEXT("All"),TEXT("Combat"),TEXT("Chat"),TEXT("System"),TEXT("Fellow"),TEXT("Alleg")},LogTab,[this](int32 I){LogTab=I;bLogDirty=true;RebuildLog();});
+    static FEditableTextBoxStyle EntryStyle=[](){FEditableTextBoxStyle S=FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
+        const FSlateBrush None=*FCoreStyle::Get().GetBrush("NoBrush");S.SetBackgroundImageNormal(None).SetBackgroundImageHovered(None).SetBackgroundImageFocused(None).SetBackgroundImageReadOnly(None);
+        S.SetForegroundColor(FSlateColor(K::Color::Label()));S.SetFocusedForegroundColor(FSlateColor(K::Color::Label()));return S;}();
+    const FString Key=BindingLabelForChat();
+    auto Entry=K::Material(SNew(SBox).HeightOverride(44).VAlign(VAlign_Center)[SAssignNew(LogEntry,SEditableTextBox).Style(&EntryStyle)
+            .Font(K::Font::Callout()).Text(FText::FromString(LogDraft))
+            .HintText(FText::FromString(LogTab==4?TEXT("Message to your fellowship"):LogTab==5?TEXT("Message to your allegiance"):FString::Printf(TEXT("Press %s to talk, /tell name, msg, or @command"),*Key)))
+            .OnTextChanged_Lambda([this](const FText& T){LogDraft=T.ToString();})
+            .OnTextCommitted_Lambda([this](const FText&,ETextCommit::Type Type){if(Type==ETextCommit::OnEnter)SendLogEntry();})],
+        12,FMargin(12,0),false,FLinearColor(0,0,0,.35f));
+    auto Body=SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()[Tabs]
+        +SVerticalBox::Slot().FillHeight(1).Padding(2,4)[SAssignNew(LogScroll,SScrollBox).ScrollBarThickness(FVector2D(5,5))
+            +SScrollBox::Slot()[SAssignNew(LogLines,SVerticalBox)]]
+        +SVerticalBox::Slot().AutoHeight()[Entry];
+    LogHost->SetContent(SNew(SScaleBox).Stretch(EStretch::ScaleToFit).Visibility(EVisibility::SelfHitTestInvisible)
+        [SNew(SBox).WidthOverride(ViewSize.X).HeightOverride(ViewSize.Y).Visibility(EVisibility::SelfHitTestInvisible)
+            [SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
+                +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(R.Left,R.Top,0,0)
+                [SNew(SBox).WidthOverride(R.GetSize().X).HeightOverride(R.GetSize().Y)[SNew(STouchBlocker)
+                    // HUD glass: translucent so the world shows through, like a retail chat window.
+                    [K::Material(Body,22,FMargin(8),false,FLinearColor(FColor(0x1E,0x1E,0x1E,0xA8)))]]]]]);
+    LogHost->SetVisibility(EVisibility::SelfHitTestInvisible);
+    bLogDirty=true;RefreshLogLines();
+}
+FString UACEMobileWidget::BindingLabelForChat() const
+{
+    const FInputChord C=ACEInputBindings::Get(ACEInputBindings::Action(TEXT("Chat")),0);
+    return C.Key.IsValid()?C.Key.GetDisplayName(false).ToString():TEXT("Return");
 }

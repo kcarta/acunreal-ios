@@ -9,6 +9,11 @@
 > [`Unreal/Build/iOS/signing-template.ini`](Unreal/Build/iOS/signing-template.ini).
 > Feel free to fork it and carry it on. Licence: AGPL-3.0, like the rest of ACE.
 
+> **Mac interface (branch `mac-ui`, experimental).** The iPhone UI kit rebuilt for keyboard, mouse
+> and windows, so the same character can be played on the iPhone and the Mac. Design:
+> [`Docs/macOS/DESIGN.md`](Docs/macOS/DESIGN.md); status and how to build:
+> [`Unreal/Docs/MAC_UI_REVIEW.md`](Unreal/Docs/MAC_UI_REVIEW.md).
+
 This repository also contains **[AC:Unreal](Unreal/README.md)** (desktop) and
 **[AC:VR](Quest/README.md)** (PC VR / native Quest), with shared Asheron's Call client code.
 

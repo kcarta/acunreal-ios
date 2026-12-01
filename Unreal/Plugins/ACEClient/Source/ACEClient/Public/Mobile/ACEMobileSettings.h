@@ -48,6 +48,13 @@ public:
     UPROPERTY(Config) int32 ActiveHotkeySet = 0;
     /** Saved one-tap chat phrases (text log, Phrases). */
     UPROPERTY(Config) TArray<FString> Phrases;
+    /** Mac interface: the kit pages with keyboard, mouse and windows (Docs/macOS/DESIGN.md).
+     *  Needs bEnabled too. Config/Mac/MacACEMobile.ini turns both on for Mac builds. */
+    UPROPERTY(Config) bool bDesktopUI = false;
+    /** Mac interface size: 0.85 small, 1 medium, 1.2 large, 1.4 extra large. */
+    UPROPERTY(Config) float InterfaceSize = 1.f;
+    /** Mac game window: show the sidebar (Ctrl-Cmd-S). */
+    UPROPERTY(Config) bool bSidebar = true;
     static constexpr int32 HotkeyCount = 5;
     FACEHotkeySet& ActiveHotkeys();
     static constexpr int32 CurrentLayoutVersion = 7;
@@ -61,6 +68,15 @@ public:
 
 namespace ACEMobile
 {
+    /** Mac interface (pointer, keyboard, windows) instead of the touch HUD. Never on iPhone;
+     *  -ACEMacUI forces it, -ACEClassicUI (retail desktop UI) and -ACEPreviewIOS turn it off. */
+    ACECLIENT_API bool IsDesktopUI();
+    /** Kit units per point on the Mac at the Medium interface size: the touch kit's 44-unit
+     *  targets become 27.5 pt (Apple's 28 pt default click target) and body text about 14 pt. */
+    constexpr float DesktopUnitsPerPoint = 1.6f;
+    /** Logical size of the Mac HUD: constant physical size (points), not a share of the window.
+     *  Local = surface size in Slate units, Absolute = in window pixels, Dpi = window scale. */
+    ACECLIENT_API FVector2D DesktopLogicalSize(FVector2D Local, FVector2D Absolute, float Dpi, float InterfaceSize);
     ACECLIENT_API int32 TexturePoolMB(uint64 PhysicalBytes);
     /** Highest texture detail this device can hold. DAT world textures are uncompressed
      *  BGRA8; detail 2+ keeps full-size mips, about 4x detail 1. On iPhone the app is

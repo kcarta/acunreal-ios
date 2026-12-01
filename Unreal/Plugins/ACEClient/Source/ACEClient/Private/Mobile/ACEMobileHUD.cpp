@@ -102,6 +102,7 @@ TSharedRef<SWidget> UACEMobileWidget::MakePinnedChat()
 }
 void UACEMobileWidget::RefreshHUDPanels()
 {
+    if(ACEMobile::IsDesktopUI())return; // Mac: plugins open from the Plugins window
     if(!HUDHost || !Settings || !Client || Client->GetSessionState()!=EACESessionState::InWorld)return;
     if(ACEMobile::PluginsHidden() && !Settings->bPinnedChat){if(!HUDSignature.Equals(TEXT("hidden"))){HUDSignature=TEXT("hidden");HUDPluginIds.Reset();HUDHost->SetContent(SNullWidget::NullWidget);}return;}
     auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>();if(!Host)return;

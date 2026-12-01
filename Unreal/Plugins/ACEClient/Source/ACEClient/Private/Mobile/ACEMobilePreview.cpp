@@ -83,8 +83,17 @@ void UACEMobileWidget::UpdatePreview()
         if(Panel=="Confirmation"){ResolveConfirmation(true);PreviewAt=FMath::Max(PreviewAt,Now+1.5);return;}
         if(Now<PreviewAt)return;
         if(A.Panel==TEXT("Log"))SetLogOpen(true);
-        else if(A.Panel==TEXT("Combat")){if(auto* B=PC?PC->GetActionDeckBinder():nullptr)if(B->CombatMode==1)B->ToggleCombatModeHotkey();}
-        else if(A.Panel==TEXT("Inspect") && PC && !Client->GetSelectedObject().Guid && !PageInts.Contains("PreviewTarget"))
+        else if(A.Panel==TEXT("Combat") && (PageInts.Contains("PreviewTarget") || Client->GetSelectedObject().Guid)){if(auto* B=PC?PC->GetActionDeckBinder():nullptr)if(B->CombatMode==1)B->ToggleCombatModeHotkey();}
+        else if(A.Panel==TEXT("Target") && (PageInts.Contains("PreviewTarget") || Client->GetSelectedObject().Guid)){}
+        else if(A.Panel==TEXT("Context") && (PageInts.Contains("PreviewTarget") || Client->GetSelectedObject().Guid))
+        {
+            // Mac: the target's context menu, as a right-click on the target bar would show it.
+            const FSlateRect T=DesktopTargetRect();
+            DesktopContext("Target",INDEX_NONE,FVector2D(T.GetCenter().X-60,T.Bottom+6));
+            DesktopHoverName=FName(TEXT("Target#-1"));
+        }
+        else if(A.Panel==TEXT("Tooltip")){const FSlateRect R=DesktopToolRect(0);DesktopPointerMove(R.GetCenter());DesktopHoverSince=Now-2;}
+        else if((A.Panel==TEXT("Inspect") || A.Panel==TEXT("Target") || A.Panel==TEXT("Context") || A.Panel==TEXT("Combat")) && PC && !Client->GetSelectedObject().Guid && !PageInts.Contains("PreviewTarget"))
         {
             // Select something to inspect: the nearest NPC or creature (tried once).
             PageInts.Add("PreviewTarget",1);

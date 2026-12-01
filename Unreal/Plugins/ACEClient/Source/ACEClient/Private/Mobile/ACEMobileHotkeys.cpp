@@ -39,7 +39,7 @@ const FTravel Travel[]={
     {TEXT("Mansion recall"),TEXT("/hom")},{TEXT("Allegiance hometown"),TEXT("/ah")},
     {TEXT("Wave"),TEXT("*wave*")},{TEXT("Bow"),TEXT("*bow*")},{TEXT("Cheer"),TEXT("*cheer*")},{TEXT("Laugh"),TEXT("*laugh*")},
     {TEXT("Point"),TEXT("*point*")},{TEXT("Shrug"),TEXT("*shrug*")},{TEXT("Clap"),TEXT("*clap*")},{TEXT("Kneel"),TEXT("*kneel*")}};
-const TCHAR* const Panels[]={TEXT("Inventory"),TEXT("Equipment"),TEXT("Buffs"),TEXT("Spellbook"),TEXT("Hotbars"),TEXT("Character"),TEXT("Fellowship"),
+const TCHAR* const HotkeyPanels[]={TEXT("Inventory"),TEXT("Equipment"),TEXT("Buffs"),TEXT("Spellbook"),TEXT("Hotbars"),TEXT("Character"),TEXT("Fellowship"),
     TEXT("Allegiance"),TEXT("Salvage"),TEXT("Quick"),TEXT("Search"),TEXT("Cheats"),TEXT("Options"),TEXT("Video"),TEXT("Touch settings"),TEXT("Combat settings")};
 const TCHAR* const HotkeyActions[]={TEXT("Attack"),TEXT("Cast"),TEXT("Use"),TEXT("Pick up"),TEXT("Inspect"),TEXT("Next target"),TEXT("Previous target"),
     TEXT("Self"),TEXT("Combat"),TEXT("Height"),TEXT("Heal"),TEXT("Spell wheel"),TEXT("Walk"),TEXT("Cancel")};
@@ -106,7 +106,7 @@ void UACEMobileWidget::BuildAssignPage(TSharedRef<SVerticalBox> Body)
     auto Choice=[this,Slot](TSharedRef<SWrapBox> Grid,const FString& Label,const FString& Binding)
     {Grid->AddSlot().Padding(3)[SNew(SBox).WidthOverride(230)[HkButton(Label,[this,Slot,Binding](){AssignHotkey(Slot,Binding);ClosePanel();})]];};
     {auto G=Section(TEXT("Actions"));for(const TCHAR* A:HotkeyActions)Choice(G,A,FString(TEXT("Action:"))+A);}
-    {auto G=Section(TEXT("Panels"));for(const TCHAR* P:Panels)Choice(G,P,FString(TEXT("Panel:"))+P);}
+    {auto G=Section(TEXT("Panels"));for(const TCHAR* P:HotkeyPanels)Choice(G,P,FString(TEXT("Panel:"))+P);}
     {auto G=Section(TEXT("Travel and emotes"));for(const auto& T:Travel)Choice(G,T.Label,FString(TEXT("Cmd:"))+T.Command);}
     if(Client)
     {
@@ -141,7 +141,7 @@ void UACEMobileWidget::RefreshSearchResults()
     struct FEntry {FString Label,Detail;TFunction<void()> Run;};
     TArray<FEntry> All;
     auto* B=PC?PC->GetActionDeckBinder():nullptr;
-    for(const TCHAR* P:Panels)All.Add({FString(TEXT("Open "))+P,TEXT("Panel"),[this,P](){OpenPanel(FName(P));}});
+    for(const TCHAR* P:HotkeyPanels)All.Add({FString(TEXT("Open "))+P,TEXT("Panel"),[this,P](){OpenPanel(FName(P));}});
     for(const TCHAR* A:HotkeyActions)All.Add({A,TEXT("Action"),[this,A](){ClosePanel();Action(FName(A));}});
     for(const auto& T:Travel)All.Add({T.Label,T.Command,[this,C=FString(T.Command)](){ClosePanel();RunChatCommand(C);}});
     All.Add({TEXT("Sit"),TEXT("Emote"),[this,B](){ClosePanel();if(B)B->PlayEmoteHotkey(ACEMotion::Sitting,true);}});

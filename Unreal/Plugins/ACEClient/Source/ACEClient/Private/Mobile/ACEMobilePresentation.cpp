@@ -70,6 +70,12 @@ void UACEMobileWidget::RefreshPresentation()
     };
     TSet<FName> Names={"Attack","Cast","Combat","Inventory","Inspect","Chat","Plugins","Menu","Spell wheel","Equipment","Spellbook","Hotbars","Character","Fellowship","Allegiance","Loot","Vendor","Trade","Salvage","Options","Touch settings","Video","Combat settings","Buffs","Quick","Search","Cheats"};
     for(const auto& C:Layout)if(C.bVisible)Names.Add(C.Action);
+    // Mac action bar: the retail shortcut bar (1-9) and the spell tab (12 slots).
+    if(ACEMobile::IsDesktopUI())
+    {
+        for(int32 I=1;I<=9;++I)Names.Add(FName(*FString::Printf(TEXT("Shortcut %d"),I)));
+        for(int32 I=1;I<=12;++I)Names.Add(FName(*FString::Printf(TEXT("Spell %d"),I)));
+    }
     for(FName Name:Names)
     {
         FACEMobileActionVisual V;V.Label=Name.ToString();V.Detail=V.Label;
@@ -159,6 +165,7 @@ TSharedRef<SWidget> UACEMobileWidget::MenuTile(FName Page,TFunction<void()> Clic
 
 int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,int32 Layer)const
 {
+    if(ACEMobile::IsDesktopUI())return DesktopPaint(G,Out,Layer); // Mac HUD: ACEMobileDesktop.cpp
     if(!Client || Client->GetSessionState()!=EACESessionState::InWorld || !Settings)return Layer;
     const float Scale=G.GetLocalSize().Y/ViewSize.Y;
     // HUD capsules: translucent so the world shows, but dark enough for outlined text.

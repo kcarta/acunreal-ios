@@ -15,6 +15,10 @@ bool AACEPlayerController::IsMobileActive() const
 {
     return UACEMobileSettings::IsEnabled() && !IsVRActive();
 }
+bool AACEPlayerController::IsDesktopKitActive() const
+{
+    return IsMobileActive() && ACEMobile::IsDesktopUI();
+}
 void AACEPlayerController::UpdateMobileInterface()
 {
     if(!IsLocalController() || !IsMobileActive())return;
@@ -33,7 +37,8 @@ void AACEPlayerController::UpdateMobileInterface()
         DatCanvasWidget->SetVisibility(ESlateVisibility::Collapsed);
         if(InWorld)DatCanvasWidget->TickGameplayState(false);
     }
-    bShowMouseCursor=false;
+    // The Mac interface keeps the (retail) mouse cursor; the touch HUD has none.
+    bShowMouseCursor=ACEMobile::IsDesktopUI();
     MobileWidget->UpdateMobile();
 }
 void AACEPlayerController::CancelMobileMovement()

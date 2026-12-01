@@ -1743,6 +1743,10 @@ void FACESession::HandleGameMessage(const TArray<uint8>& MessageBytes)
 			break;
 		}
 		ConnectionError = ACELoginErrors::Character(ErrorCode);
+		// Logon (1) while playing: the same account just logged in elsewhere (iPhone and Mac
+		// share characters) and the server signed this session out.
+		if (ErrorCode == 0x01 && State == EACESessionState::InWorld)
+			ConnectionError = TEXT("This account just logged in on another device or client, so the server ended this session. Log in again here to take the character back.");
 		Log(FString::Printf(TEXT("CharacterError code=%u - login rejected by server"), ErrorCode));
 		if (State == EACESessionState::EnteringWorld && PlayerGuid == 0)
 		{
