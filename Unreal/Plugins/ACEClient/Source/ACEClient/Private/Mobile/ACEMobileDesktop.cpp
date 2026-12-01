@@ -14,6 +14,7 @@
 #include "ACESession.h"
 #include "ACEInputBindings.h"
 #include "ACERetailChat.h"
+#include "ACERetailCommandSyntax.h"
 #include "Mods/ACEPluginSubsystem.h"
 #include "UI/ACEUIGameplayBinder.h"
 #include "UI/ACEUIResourceResolver.h"
@@ -40,12 +41,16 @@ namespace K=ACEMobileKit;
 
 namespace
 {
-constexpr float DkMargin=24.f;        // HUD inset from the screen edges (15 pt)
-constexpr float DkSlot=68.f,DkGap=6.f; // action bar slots (42 pt, above the 28 pt click target)
-constexpr float DkRadar=118.f;
-constexpr float DkTool=56.f,DkToolPitch=60.f;
-const FLinearColor DkGlass(FColor(0x1E,0x1E,0x1E,0xC8)),DkEdge(1,1,1,.12f),DkWhite(.95f,.95f,.95f),DkMuted(.72f,.72f,.73f);
-
+// Layout in points (x1.6 kit units each), after the interface concept: the HUD floats over
+// the world with text shadows, no panels; gold only for ornament, violet for what you press.
+constexpr float Pt=1.6f;
+constexpr float DkMargin=40*Pt;          // HUD inset from the screen edges
+constexpr float DkSlot=50*Pt,DkGap=6*Pt; // square action bar slots
+constexpr float DkRadar=80*Pt;           // radar radius
+constexpr float DkHint=22*Pt;            // key hint rows (bottom right)
+const FLinearColor DkWhite(FColor(0xF6,0xEF,0xDE)),DkMuted(FColor(0xEA,0xE1,0xCB)),DkFaint(FColor(0xDC,0xD1,0xB8)); // opaque: no dim text over the world
+const FLinearColor DkGold(FColor(0xC9,0xA2,0x4A)),DkGoldLine(FColor(0xC9,0xA2,0x4A,0x61)),DkInk(FColor(0x07,0x09,0x0F,0x8C)),DkViolet(FColor(0xB4,0xA8,0xFF));
+const FLinearColor DkRed(FColor(0xE0,0x60,0x5A)),DkAmber(FColor(0xF2,0xB3,0x5A)),DkTrack(FColor(0xED,0xE4,0xCF,0x24));
 /** Retail key label for a chord, short ("1", "⌥1", "F12"). */
 FString ChordLabel(const FInputChord& C)
 {
@@ -111,18 +116,20 @@ FVector2D UACEMobileWidget::DesktopRadarCenter()const{return FVector2D(ViewSize.
 float UACEMobileWidget::DesktopRadarRadius()const{return DkRadar;}
 FSlateRect UACEMobileWidget::DesktopToolRect(int32 Index)const
 {
+    // Key hints, bottom right: "Inventory  F12" — each row opens its window.
     const int32 N=DesktopToolbar().Num();
-    const float Right=float(ViewSize.X)-DkMargin,Left=Right-(N*DkToolPitch+8),Top=DkMargin+DkRadar*2+16;
-    const float X=Left+4+DkToolPitch*Index+(DkToolPitch-DkTool)*.5f;
-    return FSlateRect(X,Top+4,X+DkTool,Top+4+DkTool);
+    const float Right=float(ViewSize.X)-DkMargin,Bottom=float(ViewSize.Y)-DkMargin-6*Pt;
+    const float Top=Bottom-(N-Index)*DkHint;
+    return FSlateRect(Right-200*Pt,Top,Right,Top+DkHint);
 }
-FSlateRect UACEMobileWidget::DesktopVitalsRect()const{return FSlateRect(DkMargin,DkMargin,DkMargin+460,DkMargin+140);}
+FSlateRect UACEMobileWidget::DesktopVitalsRect()const{return FSlateRect(DkMargin,DkMargin,DkMargin+300*Pt,DkMargin+124*Pt);}
 FSlateRect UACEMobileWidget::DesktopTargetRect()const
 {
     // Centred, but never under the vitals or the radar in a small window.
-    const float Left=FMath::Max((float(ViewSize.X)-620.f)*.5f,DesktopVitalsRect().Right+16);
-    const float Right=FMath::Min(Left+620.f,DesktopRadarCenter().X-DesktopRadarRadius()-16);
-    return FSlateRect(Left,DkMargin,FMath::Max(Left+240,Right),DkMargin+84);
+    const float W=560*Pt;
+    const float Left=FMath::Max((float(ViewSize.X)-W)*.5f,DesktopVitalsRect().Right+16*Pt);
+    const float Right=FMath::Min(Left+W,DesktopRadarCenter().X-DesktopRadarRadius()-16*Pt);
+    return FSlateRect(Left,DkMargin-6*Pt,FMath::Max(Left+160*Pt,Right),DkMargin+74*Pt);
 }
 int32 UACEMobileWidget::DesktopSlotCount()const
 {
@@ -137,37 +144,46 @@ FSlateRect UACEMobileWidget::DesktopSlotRect(int32 Index)const
 }
 FSlateRect UACEMobileWidget::DesktopStanceRect()const
 {
+    // A diamond with its word under it, left of the bar.
     const FSlateRect First=DesktopSlotRect(0);
-    return FSlateRect(First.Left-18-DkSlot,First.Top,First.Left-18,First.Bottom);
+    return FSlateRect(First.Left-22*Pt-DkSlot*1.2f,First.Top-6*Pt,First.Left-22*Pt,First.Bottom+2*Pt);
 }
 FSlateRect UACEMobileWidget::DesktopAttackRect()const
 {
     const FSlateRect Last=DesktopSlotRect(DesktopSlotCount()-1);
-    return FSlateRect(Last.Right+18,Last.Top,Last.Right+18+DkSlot,Last.Bottom);
+    return FSlateRect(Last.Right+22*Pt,Last.Top-6*Pt,Last.Right+22*Pt+DkSlot*1.2f,Last.Bottom+2*Pt);
 }
 FSlateRect UACEMobileWidget::DesktopHeightRect(int32 Index)const
 {
-    // High, Medium, Low stacked beside Attack.
-    const FSlateRect A=DesktopAttackRect();
-    const float H=(DkSlot-4)/3.f;
-    return FSlateRect(A.Right+6,A.Top+Index*(H+2),A.Right+6+52,A.Top+Index*(H+2)+H);
+    // High · Mid · Low as words above the bar, over the power line.
+    const FSlateRect First=DesktopSlotRect(0),Last=DesktopSlotRect(DesktopSlotCount()-1);
+    const float W=64*Pt,CX=(First.Left+Last.Right)*.5f,Y=First.Top-22*Pt-26*Pt;
+    const float X=CX-W*1.5f+Index*W;
+    return FSlateRect(X,Y,X+W,Y+26*Pt);
 }
 FSlateRect UACEMobileWidget::DesktopBuffRect(int32 Index)const
 {
     const FSlateRect V=DesktopVitalsRect();
-    const float X=V.Left+Index*46;
-    return FSlateRect(X,V.Bottom+10,X+40,V.Bottom+50);
+    const float X=V.Left+Index*38*Pt;
+    return FSlateRect(X,V.Bottom+8*Pt,X+30*Pt,V.Bottom+38*Pt);
 }
 FSlateRect UACEMobileWidget::DesktopChatRect()const
 {
     // Docked bottom left, clear of the widest action bar (magic: 12 slots + stance).
-    const float BarW=12*(DkSlot+DkGap)-DkGap,StanceLeft=(float(ViewSize.X)-BarW)*.5f-18-DkSlot;
-    const float Room=StanceLeft-DkMargin-24;
-    const float W=FMath::Clamp(Room,440.f,660.f);
-    const float Bottom=Room>=440?float(ViewSize.Y)-DkMargin:float(ViewSize.Y)-DkMargin-DkSlot-28;
-    // Below the vitals and the buff row (with their time labels) in short windows.
-    const float H=FMath::Min(400.f,Bottom-(DesktopVitalsRect().Bottom+80)-16);
+    const float BarW=12*(DkSlot+DkGap)-DkGap,StanceLeft=(float(ViewSize.X)-BarW)*.5f-22*Pt-DkSlot*1.2f;
+    const float Room=StanceLeft-DkMargin-24*Pt;
+    const float W=FMath::Clamp(Room,400*Pt,520*Pt);
+    const float Bottom=Room>=400*Pt?float(ViewSize.Y)-DkMargin+8*Pt:float(ViewSize.Y)-DkMargin-DkSlot-20*Pt;
+    // Below the vitals and the buff row (with their time labels).
+    const float H=FMath::Min(300*Pt,Bottom-(DesktopVitalsRect().Bottom+60*Pt)-16*Pt);
     return FSlateRect(DkMargin,Bottom-H,DkMargin+W,Bottom);
+}
+FSlateRect UACEMobileWidget::DesktopPromptRect()const
+{
+    // "R  Talk to Society Greeter", centred above the bar.
+    const FSlateRect First=DesktopSlotRect(0);
+    const float W=420*Pt,CX=float(ViewSize.X)*.5f;
+    return FSlateRect(CX-W*.5f,First.Top-18*Pt-34*Pt,CX+W*.5f,First.Top-18*Pt);
 }
 FString UACEMobileWidget::DesktopSlotKey(int32 Index)const
 {
@@ -181,20 +197,18 @@ FName UACEMobileWidget::DesktopHitAt(FVector2D P,int32& Slot)const
     Slot=INDEX_NONE;
     if(!Client || Client->GetSessionState()!=EACESessionState::InWorld)return NAME_None;
     const auto Tools=DesktopToolbar();
-    for(int32 I=0;I<Tools.Num();++I)if(DesktopToolRect(I).ContainsPoint(P)){Slot=I;return "Tool";}
+    if(Panel.IsNone())for(int32 I=0;I<Tools.Num();++I)if(DesktopToolRect(I).ContainsPoint(P)){Slot=I;return "Tool";}
     if(Client->GetSelectedObject().Guid)
     {
         const FSlateRect T=DesktopTargetRect();
-        if(T.ContainsPoint(P))
-        {
-            if(P.X<T.Left+56)return "TargetPrev";
-            if(P.X>T.Right-56)return "TargetNext";
-            return "Target";
-        }
+        if(DesktopTargetPrevRect.ContainsPoint(P))return "TargetPrev";
+        if(DesktopTargetNextRect.ContainsPoint(P))return "TargetNext";
+        if(T.ContainsPoint(P))return "Target";
     }
     if(FVector2D::Distance(P,DesktopRadarCenter())<=DesktopRadarRadius())return "Radar";
     for(int32 I=0;I<DesktopSlotCount();++I)if(DesktopSlotRect(I).ContainsPoint(P)){Slot=I;return "Slot";}
     if(DesktopStanceRect().ContainsPoint(P))return "Stance";
+    if(!DesktopPromptText.IsEmpty() && DesktopPromptHit.ContainsPoint(P))return "Prompt";
     if(const auto* B=PC?PC->GetActionDeckBinder():nullptr;B && (B->CombatMode==2 || B->CombatMode==4))
     {
         if(DesktopAttackRect().ContainsPoint(P))return "Attack";
@@ -205,7 +219,7 @@ FName UACEMobileWidget::DesktopHitAt(FVector2D P,int32& Slot)const
     if(IsLowHealth())
     {
         const FSlateRect V=DesktopVitalsRect();
-        if(FSlateRect(V.Right+10,V.Top,V.Right+110,V.Top+48).ContainsPoint(P))return "Heal";
+        if(FSlateRect(V.Right+12*Pt,V.Top,V.Right+92*Pt,V.Top+30*Pt).ContainsPoint(P))return "Heal";
     }
     if(DesktopVitalsRect().ContainsPoint(P))return "Vitals";
     return NAME_None;
@@ -244,6 +258,7 @@ FString UACEMobileWidget::DesktopHelp(FName Name,int32 Slot)const
     if(Name=="TargetPrev" || Name=="TargetNext")return Name=="TargetNext"?TEXT("Selects the next nearby object"):TEXT("Selects the previous nearby object");
     if(Name=="Radar")return TEXT("Selects what you click; right-click for actions");
     if(Name=="Heal")return TEXT("Uses a healing kit on yourself");
+    if(Name=="Prompt")return DesktopPromptText+TEXT("   ")+BindingLabel(EKeys::F);
     if(Name=="Buff")
     {
         const auto Strip=BuffStrip();
@@ -328,6 +343,7 @@ void UACEMobileWidget::DesktopClick(FName Name,int32 Slot)
     if(Name=="Target"){OpenPanel("Inspect");return;}
     if(Name=="TargetPrev" || Name=="TargetNext"){AnimTargetDir=Name=="TargetNext"?1.f:-1.f;if(PC)PC->MobileAction(Name=="TargetNext"?"Next target":"Previous target");return;}
     if(Name=="Heal"){UseHealingKit();return;}
+    if(Name=="Prompt" && PC){PC->MobileAction("Use");return;}
     if(Name=="Buff"){OpenPanel("Buffs");return;}
     if(Name=="Vitals"){OpenPanel("Character");return;}
 }
@@ -499,23 +515,21 @@ TSharedRef<SWidget> UACEMobileWidget::DesktopSidebar()
     Groups.Emplace(FString(TEXT("Tools")),Tools);
     AddGroup(TEXT("Settings"),{{"Options",TEXT("Options"),0x06001122,C::Gray()},{"Interface",TEXT("Interface"),0x0600111C,C::Blue()},
         {"Video",TEXT("Video"),0x06001127,C::Blue()},{"Combat settings",TEXT("Combat"),0x06004CEE,C::Danger()},{"Shortcuts",TEXT("Keyboard shortcuts"),0x0600111C,C::Gray()}});
+    // Codex sidebar: small-capital group names, serif page names, a gold diamond for the open one.
     auto List=SNew(SVerticalBox);
     for(const auto& G:Groups)
     {
-        List->AddSlot().AutoHeight().Padding(14,14,8,4)[K::Text(G.Key,K::Font::Footnote(),K::Color::Tertiary())];
+        List->AddSlot().AutoHeight().Padding(18,18,8,4)[K::CapsText(G.Key,K::Color::Gold(),10.5f)];
         for(const auto& It:G.Value)
         {
             const bool On=It.Page==Root;
             const FName Page=It.Page;
             auto Line=SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)
-                    [SNew(SBox).WidthOverride(30).HeightOverride(30)[K::Material(K::Icon(DatIcon(It.Icon),22,false),8,FMargin(4),false,It.Tint)]]
-                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[K::Text(It.Label,K::Font::Body(),On?K::Color::Label():K::Color::Label())];
-            auto Row=SNew(SBox).HeightOverride(48).VAlign(VAlign_Center).Padding(FMargin(10,0))[Line];
-            TSharedRef<SWidget> Item=On
-                ?StaticCastSharedRef<SWidget>(K::Material(Row,12,FMargin(0),false,K::Color::Accent().CopyWithNewOpacity(.32f)))
-                :K::Pressable(Row,[this,Page](){PanelStack.Reset();Panel=NAME_None;OpenPanel(Page);},nullptr,12,false);
-            List->AddSlot().AutoHeight().Padding(8,1)[Item];
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[SNew(SBox).WidthOverride(12).HAlign(HAlign_Center)[On?K::Diamond(7,K::Color::Gold()):SNullWidget::NullWidget]]
+                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[K::Text(It.Label,K::Font::Serif(1,21),K::Color::Label())];
+            auto Row=SNew(SBox).HeightOverride(46).VAlign(VAlign_Center).Padding(FMargin(10,0))[Line];
+            TSharedRef<SWidget> Item=On?StaticCastSharedRef<SWidget>(Row):K::Pressable(Row,[this,Page](){PanelStack.Reset();Panel=NAME_None;OpenPanel(Page);},nullptr,0,false);
+            List->AddSlot().AutoHeight().Padding(8,0)[Item];
         }
     }
     return SNew(SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(0,8,0,16)[List];
@@ -553,14 +567,31 @@ void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subt
         if(Prev.StartsWith(TEXT("Plugin:")))Prev=TEXT("Plugins");
         Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,0)[K::ToolButton(TEXT("‹"),TEXT("Goes back to ")+Prev+TEXT("  ⌘["),[this](){Back();},40)];
     }
-    auto Titles=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[K::Text(Title,K::Font::Title(),K::Color::Label())];
-    if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight()[K::Text(Subtitle,K::Font::Footnote(),K::Color::Secondary())];
+    auto Titles=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[K::Text(Title,K::Font::Serif(1,34),K::Color::Label())];
+    if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight()[K::Text(Subtitle,K::Font::Italic(19),K::Color::Secondary())];
     Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(4,0,0,0)[Titles];
     if(Accessory)Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[Accessory.ToSharedRef()];
-    auto Main=SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().Padding(20,16,20,10)[SNew(SBox).MinDesiredHeight(44)[Bar]]
-        +SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(K::Color::Separator())]]
-        +SVerticalBox::Slot().FillHeight(1).Padding(20,12,16,0)[Content];
+    auto Main=SNew(SVerticalBox);
+    if(!Dialog)
+    {
+        // The main windows as words across the top; the open one underlined in violet.
+        const FName Root=PanelStack.IsEmpty()?Panel:PanelStack[0];
+        auto Tabs=SNew(SHorizontalBox);
+        const TPair<FName,const TCHAR*> Items[]={{"Inventory",TEXT("Inventory")},{"Character",TEXT("Character")},{"Spellbook",TEXT("Spellbook")},
+            {"Buffs",TEXT("Buffs")},{"Fellowship",TEXT("Social")},{"Options",TEXT("Settings")}};
+        for(const auto& It:Items)
+        {
+            const bool On=It.Key==Root;const FName Page=It.Key;
+            Tabs->AddSlot().AutoWidth().Padding(0,0,26,0)[K::Pressable(SNew(SBox).MinDesiredHeight(40).VAlign(VAlign_Center)[SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()[K::CapsText(It.Value,On?K::Color::Label():K::Color::Accent(),11)]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,6,0,0)[K::Hairline(On?K::Color::Accent():FLinearColor::Transparent,2)]],
+                [this,Page,On](){if(!On){PanelStack.Reset();Panel=NAME_None;OpenPanel(Page);}},nullptr,0,false)];
+        }
+        Main->AddSlot().AutoHeight().Padding(22,12,20,0)[Tabs];
+    }
+    Main->AddSlot().AutoHeight().Padding(20,10,20,10)[SNew(SBox).MinDesiredHeight(44)[Bar]];
+    Main->AddSlot().AutoHeight().Padding(20,0)[K::Hairline(K::Color::Stroke(),1)];
+    Main->AddSlot().FillHeight(1).Padding(20,12,16,0)[Content];
     if(Dialog)
     {
         // Modal tasks: glass plus a dimming layer (Apple, Materials). Esc cancels.
@@ -582,12 +613,12 @@ void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subt
     if(Sidebar)
     {
         // Sidebar: regular glass, a shade lighter than the window, concentric with its corner.
-        Frame->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(SideW)[K::Material(DesktopSidebar(),18,FMargin(0),false,FLinearColor(1,1,1,.045f))]];
-        Frame->AddSlot().AutoWidth().Padding(6,0,0,0)[SNullWidget::NullWidget];
+        Frame->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(SideW)[DesktopSidebar()]];
+        Frame->AddSlot().AutoWidth()[K::Hairline(K::Color::Stroke(),1,true)];
     }
     Frame->AddSlot().FillWidth(1)[Main];
     Overlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Fill).Padding(0,DkMargin,DkMargin,DkMargin+DkSlot+24)
-        [SNew(SBox).WidthOverride(W)[K::Material(Frame,26,FMargin(8),true,K::Color::MaterialThick())]];
+        [SNew(SBox).WidthOverride(W)[K::Material(Frame,0,FMargin(4),false,K::Color::MaterialThick())]];
     PanelCloseAt=0;
     PanelHost->SetContent(SNew(SDPIScaler).DPIScale(Scale)[Overlay]);
     // Only the window takes clicks; the rest of the screen stays the world.
@@ -686,73 +717,98 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
     if(!Client || Client->GetSessionState()!=EACESessionState::InWorld || !Settings)return Layer;
     const float Scale=G.GetLocalSize().Y/ViewSize.Y;
     auto Geo=[&](FVector2D P,FVector2D S){return G.ToPaintGeometry(FVector2f(S*Scale),FSlateLayoutTransform(FVector2f(P*Scale)));};
-    auto Round=[&](FVector2D P,FVector2D S,FLinearColor Fill,float Radius,FLinearColor Border=FLinearColor::Transparent,float Thickness=0.f)
-    {FSlateRoundedBoxBrush Brush(Fill,Radius*Scale,Border,Thickness*Scale);FSlateDrawElement::MakeBox(Out,Layer,Geo(P,S),&Brush,ESlateDrawEffect::None,Fill);};
-    auto RoundR=[&](const FSlateRect& R,FLinearColor Fill,float Radius,FLinearColor Border=FLinearColor::Transparent,float Thickness=0.f){Round({R.Left,R.Top},R.GetSize(),Fill,Radius,Border,Thickness);};
+    static const FSlateBrush* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+    const FSlateResourceHandle WhiteHandle=FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White);
+    auto Fill=[&](FVector2D P,FVector2D S,FLinearColor C,int32 L=0){FSlateDrawElement::MakeBox(Out,Layer+L,Geo(P,S),White,ESlateDrawEffect::None,C);};
+    auto FillR=[&](const FSlateRect& R,FLinearColor C,int32 L=0){Fill({R.Left,R.Top},R.GetSize(),C,L);};
+    auto Frame=[&](const FSlateRect& R,FLinearColor C,float T=1.f*Pt)
+    {
+        const FVector2D S=R.GetSize();
+        Fill({R.Left,R.Top},{S.X,T},C,2);Fill({R.Left,R.Bottom-T},{S.X,T},C,2);
+        Fill({R.Left,R.Top+T},{T,S.Y-2*T},C,2);Fill({R.Right-T,R.Top+T},{T,S.Y-2*T},C,2);
+    };
+    auto Lines=[&](TArray<FVector2D> Points,FLinearColor Color,float Width=1.f*Pt,int32 L=2)
+    {for(auto& P:Points)P*=Scale;FSlateDrawElement::MakeLines(Out,Layer+L,G.ToPaintGeometry(),Points,ESlateDrawEffect::None,Color,true,Width*Scale);};
+    // A convex shape (discs, diamonds, the player arrow) as a triangle fan.
+    auto Shape=[&](const TArray<FVector2D>& Pts,FLinearColor C,int32 L=1)
+    {
+        const FSlateRenderTransform& T=G.GetAccumulatedRenderTransform();const FColor Col=C.ToFColor(true);
+        TArray<FSlateVertex> V;TArray<SlateIndex> I;
+        for(const FVector2D& P:Pts)V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(T,FVector2f(P*Scale),FVector2f(.5f,.5f),Col));
+        for(int32 N=1;N+1<Pts.Num();++N){I.Add(0);I.Add(SlateIndex(N));I.Add(SlateIndex(N+1));}
+        FSlateDrawElement::MakeCustomVerts(Out,Layer+L,WhiteHandle,V,I,nullptr,0,0);
+    };
+    auto Ring=[&](FVector2D C,float R,int32 N=72){TArray<FVector2D> P;for(int32 I=0;I<=N;++I){const float A=2*PI*I/N;P.Add(C+FVector2D(FMath::Cos(A),FMath::Sin(A))*R);}return P;};
+    auto Disc=[&](FVector2D C,float R,FLinearColor Col,int32 L=1){auto P=Ring(C,R,FMath::Clamp(int32(R/Pt),10,72));P.Pop();Shape(P,Col,L);};
+    auto Diamond=[&](FVector2D C,float H){return TArray<FVector2D>{C+FVector2D(0,-H),C+FVector2D(H,0),C+FVector2D(0,H),C+FVector2D(-H,0)};};
     auto ImageInBox=[&](FVector2D P,FVector2D Size,UTexture2D* Texture,float Alpha=1.f)
     {
         if(!Texture)return;
         const FVector2D Native(Texture->GetSizeX(),Texture->GetSizeY());
         const auto R=ACEMobile::FitImage(Native,FSlateRect(P.X,P.Y,P.X+Size.X,P.Y+Size.Y));
         FSlateBrush Brush;Brush.SetResourceObject(Texture);Brush.ImageSize=Native;
-        FSlateDrawElement::MakeBox(Out,Layer+1,Geo({R.Left,R.Top},R.GetSize()),&Brush,ESlateDrawEffect::None,FLinearColor(1,1,1,Alpha));
+        FSlateDrawElement::MakeBox(Out,Layer+3,Geo({R.Left,R.Top},R.GetSize()),&Brush,ESlateDrawEffect::None,FLinearColor(1,1,1,Alpha));
     };
-    // HUD font sizes below are design sizes; x1.3 keeps the smallest HUD text above Apple's
-    // 10 pt minimum (Slate size N draws N*4/3 units, and 1.6 units make a point).
+    // Type, at design sizes in points: 0 sans, 1 sans bold, 2 serif, 3 small caps (tracked), 4 serif bold.
+    // x1.3 because Slate size N draws N*4/3 units and 1.6 units make a point.
     constexpr float DkFont=1.3f;
-    auto Measure=[&](const FString& Value,float Font,bool Bold){return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Value,FCoreStyle::GetDefaultFontStyle(Bold?"Bold":"Regular",FMath::Max(1,FMath::RoundToInt(Font*DkFont*Scale))))/Scale;};
-    // Text: 0 = left, 1 = centre, 2 = right; a drop shadow keeps HUD text readable on bright ground.
-    auto Text=[&](FVector2D P,FVector2D Size,const FString& Value,float Font,FLinearColor Color,int32 Align=0,bool Bold=false,bool Shadow=false)
+    auto FontOf=[&](int32 Kind,float Size)->FSlateFontInfo
+    {
+        const float S=Size*DkFont*Scale;
+        if(Kind==2)return K::Font::Serif(1,S/1.15f);
+        if(Kind==4)return K::Font::Serif(2,S/1.15f);
+        if(Kind==3){FSlateFontInfo F=FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(1,FMath::RoundToInt(S*1.3f)));F.LetterSpacing=180;return F;}
+        return FCoreStyle::GetDefaultFontStyle(Kind==1?"Bold":"Regular",FMath::Max(1,FMath::RoundToInt(S)));
+    };
+    auto Shown=[](const FString& Value,int32 Kind){FString D=K::KeyGlyphs(Value);if(Kind==3)D.ToUpperInline();return D;};
+    auto Measure=[&](const FString& Value,int32 Kind,float Font){return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Shown(Value,Kind),FontOf(Kind,Font))/Scale;};
+    // Text: 0 = left, 1 = centre, 2 = right; a soft shadow keeps it readable on any ground.
+    auto Text=[&](FVector2D P,FVector2D Size,const FString& Value,int32 Kind,float Font,FLinearColor Color,int32 Align=0,bool Shadow=true)
     {
         if(Value.IsEmpty())return;
-        const auto FontInfo=FCoreStyle::GetDefaultFontStyle(Bold?"Bold":"Regular",FMath::Max(1,FMath::RoundToInt(Font*DkFont*Scale)));
-        FString Display=K::KeyGlyphs(Value);FVector2D Extent=Measure(Display,Font,Bold);
-        while(Extent.X>Size.X && Display.Len()>2){Display.LeftChopInline(Display.EndsWith(TEXT("…"))?2:1);Display+=TEXT("…");Extent=Measure(Display,Font,Bold);}
+        const FSlateFontInfo Info=FontOf(Kind,Font);
+        auto M=[&](const FString& S){return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S,Info)/Scale;};
+        FString Display=Shown(Value,Kind);FVector2D Extent=M(Display);
+        while(Extent.X>Size.X && Display.Len()>2){Display.LeftChopInline(Display.EndsWith(TEXT("…"))?2:1);Display+=TEXT("…");Extent=M(Display);}
         const FVector2D Off(Align==1?(Size.X-Extent.X)*.5:Align==2?Size.X-Extent.X:0,(Size.Y-Extent.Y)*.5);
-        if(Shadow)FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off+FVector2D(1,1.5f),{1,1}),Display,FontInfo,ESlateDrawEffect::None,FLinearColor(0,0,0,.8f*Color.A));
-        FSlateDrawElement::MakeText(Out,Layer+4,Geo(P+Off,{1,1}),Display,FontInfo,ESlateDrawEffect::None,Color);
+        if(Shadow)
+        {
+            FSlateDrawElement::MakeText(Out,Layer+4,Geo(P+Off+FVector2D(0,1*Pt),{1,1}),Display,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.85f*Color.A));
+            FSlateDrawElement::MakeText(Out,Layer+4,Geo(P+Off+FVector2D(1*Pt,1.5f*Pt),{1,1}),Display,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.45f*Color.A));
+        }
+        FSlateDrawElement::MakeText(Out,Layer+5,Geo(P+Off,{1,1}),Display,Info,ESlateDrawEffect::None,Color);
     };
-    auto Lines=[&](TArray<FVector2D> Points,FLinearColor Color,float Width=2.f)
-    {for(auto& P:Points)P*=Scale;FSlateDrawElement::MakeLines(Out,Layer+2,G.ToPaintGeometry(),Points,ESlateDrawEffect::None,Color,true,Width*Scale);};
     auto Hovered=[&](FName Name,int32 Slot){return DesktopHoverName==FName(*FString::Printf(TEXT("%s#%d"),*Name.ToString(),Slot));};
     const auto* B=PC?PC->GetActionDeckBinder():nullptr;
-    const FLinearColor Gold=K::Color::Accent();
+    const bool Peace=!B || B->CombatMode==1;
+    const FVector2D View(ViewSize);
 
-    // ---- Vitals (top left)
+    // ---- You (top left): name, level, three thin vitals with serif numbers
     {
         const auto& V=Client->GetPlayerVitalsView();
-        const FSlateRect R=DesktopVitalsRect();
-        RoundR(R,DkGlass,20,DkEdge,.75f);
+        const FSlateRect R=DesktopVitalsRect();const float W=float(R.GetSize().X);
         FACEWorldObject Me;Client->GetWorldObject(Client->GetPlayerGuid(),Me);
-        Text({R.Left+18,R.Top+10},{R.GetSize().X-36-110,30},Me.Name,16,DkWhite,0,true);
-        Text({R.Right-18-110,R.Top+10},{110,30},FString::Printf(TEXT("Level %d"),V.Level),13,DkMuted,2);
+        const bool H=Hovered("Vitals",-1);
+        Text({R.Left,R.Top},{W,32*Pt},Me.Name,2,23,H?DkViolet:DkWhite);
+        Text({R.Left,R.Top+32*Pt},{W,16*Pt},FString::Printf(TEXT("Level %d"),V.Level),3,9,DkMuted);
         const int32 Cur[]={V.Health,V.Stamina,V.Mana},Max[]={V.MaxHealth,V.MaxStamina,V.MaxMana};
-        const FLinearColor Colors[]={FLinearColor(FColor(0xE5,0x48,0x4D)),FLinearColor(FColor(0xF2,0xC1,0x4E)),FLinearColor(FColor(0x4C,0x9A,0xFF))};
+        const FLinearColor Colors[]={DkRed,FLinearColor(FColor(0xE8,0xB3,0x5A)),FLinearColor(FColor(0x6F,0xA3,0xF2))};
         for(int32 I=0;I<3;++I)
         {
-            const float Y=R.Top+48+I*27,W=R.GetSize().X-36,Frac=FMath::Clamp(float(Cur[I])/FMath::Max(1,Max[I]),0.f,1.f);
-            Round({R.Left+18,Y},{W,20},FLinearColor(1,1,1,.12f),10);
-            if(Frac>0)Round({R.Left+18,Y},{FMath::Max(20.f,W*Frac),20},Colors[I].CopyWithNewOpacity(.92f),10);
-            Text({R.Left+28,Y},{W-20,20},FString::Printf(TEXT("%d / %d"),Cur[I],Max[I]),11,DkWhite,2,true,true);
-        }
-        if(auto* Dat=GetGameInstance()?GetGameInstance()->GetSubsystem<UACEDatSubsystem>():nullptr)
-        {
-            int64 Need=0;float Progress=0;
-            if(Dat->TryGetXpToNextLevel(V.TotalExperience,V.Level,Need,&Progress))
-            {
-                Round({R.Left+18,R.Bottom-11},{R.GetSize().X-36,3},FLinearColor(1,1,1,.12f),1.5f);
-                Round({R.Left+18,R.Bottom-11},{(R.GetSize().X-36)*FMath::Clamp(Progress,0.f,1.f),3},Gold,1.5f);
-            }
+            const float Y=R.Top+60*Pt+I*22*Pt,BarW=W-78*Pt,Frac=FMath::Clamp(float(Cur[I])/FMath::Max(1,Max[I]),0.f,1.f);
+            Fill({R.Left,Y+7*Pt},{BarW,4*Pt},DkTrack);
+            if(Frac>0)Fill({R.Left,Y+7*Pt},{BarW*Frac,4*Pt},Colors[I],1);
+            Text({R.Left+BarW+8*Pt,Y},{70*Pt,18*Pt},FString::Printf(TEXT("%d / %d"),Cur[I],Max[I]),2,15,DkWhite,2);
         }
         if(IsLowHealth())
         {
-            const float Pulse=.35f+.2f*FMath::Sin(float(FPlatformTime::Seconds())*6.f);
-            const FLinearColor Red(.9f,.05f,.03f,Pulse);const float E=10;
-            Round({0,0},{float(ViewSize.X),E},Red,0);Round({0,float(ViewSize.Y)-E},{float(ViewSize.X),E},Red,0);
-            Round({0,0},{E,float(ViewSize.Y)},Red,0);Round({float(ViewSize.X)-E,0},{E,float(ViewSize.Y)},Red,0);
-            const FSlateRect H(R.Right+10,R.Top,R.Right+110,R.Top+48);
-            RoundR(H,FLinearColor(.55f,.07f,.05f,Hovered("Heal",-1)?1.f:.9f),24,FLinearColor(1,.5f,.4f),1.2f);
-            Text({H.Left,H.Top},H.GetSize(),TEXT("Heal"),14,DkWhite,1,true);
+            const float Pulse=.30f+.18f*FMath::Sin(float(FPlatformTime::Seconds())*6.f);
+            const FLinearColor Red(.88f,.25f,.22f,Pulse);const float E=6*Pt;
+            Fill({0,0},{View.X,E},Red);Fill({0,View.Y-E},{View.X,E},Red);
+            Fill({0,0},{E,View.Y},Red);Fill({View.X-E,0},{E,View.Y},Red);
+            const FSlateRect Heal(R.Right+12*Pt,R.Top,R.Right+92*Pt,R.Top+30*Pt);
+            FillR(Heal,Hovered("Heal",-1)?DkRed.CopyWithNewOpacity(.35f):DkInk);Frame(Heal,DkRed);
+            Text({Heal.Left,Heal.Top},Heal.GetSize(),TEXT("Heal"),3,9.5f,DkWhite,1);
         }
     }
     // ---- Buffs under the vitals, soonest to expire first, with time left
@@ -763,43 +819,48 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
         {
             const FSlateRect R=DesktopBuffRect(I);
             const float Left=float(Strip[I].Value),Pulse=Left<60?.55f+.45f*FMath::Abs(FMath::Sin(float(Now)*4.f)):1.f;
-            RoundR(R,FLinearColor(0,0,0,.5f),9,Left<60?K::Color::Warning():Hovered("Buff",I)?Gold:DkEdge,Left<60?1.5f:.75f);
-            if(const auto* Icon=SpellIcons.FindRef(Strip[I].Key).Get())ImageInBox({R.Left+3,R.Top+3},{34,34},const_cast<UTexture2D*>(Icon),Pulse);
-            Text({R.Left-4,R.Bottom+1},{48,18},TimeLeft(Left),10,Left<60?K::Color::Warning():DkWhite,1,false,true);
+            FillR(R,DkInk);Frame(R,Left<60?DkAmber:Hovered("Buff",I)?DkViolet:DkGoldLine);
+            if(const auto* Icon=SpellIcons.FindRef(Strip[I].Key).Get())ImageInBox({R.Left+3*Pt,R.Top+3*Pt},R.GetSize()-FVector2D(6*Pt,6*Pt),const_cast<UTexture2D*>(Icon),Pulse);
+            Text({R.Left-6*Pt,R.Bottom+2*Pt},{R.GetSize().X+12*Pt,12*Pt},TimeLeft(Left),3,7.5f,Left<60?DkAmber:DkMuted,1);
         }
     }
-    // ---- Target (top centre)
+    // ---- Target (top centre): [ Name ], what it is, and its health
     const auto Selected=Client->GetSelectedObject();
+    DesktopTargetPrevRect=DesktopTargetNextRect=FSlateRect(0,0,0,0);
     if(Selected.Guid && !Selected.Name.IsEmpty())
     {
         const FSlateRect R=DesktopTargetRect();
         const double Now=FPlatformTime::Seconds();
         if(AnimTargetGuid!=Selected.Guid){AnimTargetGuid=Selected.Guid;AnimTargetAt=Now;}
         const float T=FMath::Clamp(float(Now-AnimTargetAt)/.18f,0.f,1.f),Ease=1-FMath::Pow(1-T,3);
-        const float Alpha=.3f+.7f*Ease,Slide=(1-Ease)*20*AnimTargetDir;
-        RoundR(R,DkGlass,24,Hovered("Target",-1)?Gold.CopyWithNewOpacity(.6f):DkEdge,.75f);
-        const float X0=R.Left+56+Slide,W=R.GetSize().X-112;
-        Text({X0,R.Top+10},{W,30},Selected.Name,16,DkWhite.CopyWithNewOpacity(Alpha),1,true);
+        const float Alpha=.3f+.7f*Ease,Slide=(1-Ease)*16*Pt*AnimTargetDir;
+        const float CX=float(R.GetCenter().X);
+        const float NameW=float(FMath::Min(Measure(Selected.Name,2,25).X,R.GetSize().X-110*Pt));
+        const bool H=Hovered("Target",-1);
+        Text({CX-NameW*.5f+Slide,R.Top},{NameW,40*Pt},Selected.Name,2,25,(H?DkViolet:DkWhite).CopyWithNewOpacity(Alpha),1);
+        DesktopTargetPrevRect=FSlateRect(CX-NameW*.5f-50*Pt,R.Top,CX-NameW*.5f-6*Pt,R.Top+40*Pt);
+        DesktopTargetNextRect=FSlateRect(CX+NameW*.5f+6*Pt,R.Top,CX+NameW*.5f+50*Pt,R.Top+40*Pt);
+        Text({DesktopTargetPrevRect.Left,R.Top},{44*Pt,40*Pt},TEXT("["),3,13,Hovered("TargetPrev",-1)?DkViolet:DkFaint,2);
+        Text({DesktopTargetNextRect.Left,R.Top},{44*Pt,40*Pt},TEXT("]"),3,13,Hovered("TargetNext",-1)?DkViolet:DkFaint,0);
+        FACEWorldObject O;Client->GetWorldObject(Selected.Guid,O);
+        const bool Creature=(O.ItemType & ACEItemType::Creature)!=0;
+        const FString Tag=O.bIsPlayer?TEXT("Player"):Creature?(O.IsAttackable()?TEXT("Hostile"):TEXT("Friendly")):TEXT("Click for details · right-click for actions");
+        Text({R.Left,R.Top+40*Pt},{float(R.GetSize().X),16*Pt},Tag,3,8.5f,(Creature && O.IsAttackable()?DkRed:DkMuted).CopyWithNewOpacity(Alpha),1);
         if(Selected.bShowHealth)
         {
-            Round({X0+10,R.Bottom-28},{W-20,12},FLinearColor(1,1,1,.14f*Alpha),6);
-            Round({X0+10,R.Bottom-28},{(W-20)*FMath::Clamp(Selected.HealthFraction,0.f,1.f),12},FLinearColor(FColor(0xFF,0x45,0x3A)).CopyWithNewOpacity(Alpha),6);
-        }
-        else Text({X0,R.Bottom-34},{W,20},TEXT("Click for details · right-click for actions"),11,DkMuted.CopyWithNewOpacity(Alpha),1);
-        for(int32 Side:{-1,1})
-        {
-            const bool H=Hovered(Side<0?"TargetPrev":"TargetNext",-1);
-            const float CX=Side<0?R.Left+30:R.Right-30,CY=R.GetCenter().Y;
-            if(H)Round({CX-20,CY-20},{40,40},FLinearColor(1,1,1,.10f),20);
-            Lines({FVector2D(CX-Side*5.f,CY-9),FVector2D(CX+Side*5.f,CY),FVector2D(CX-Side*5.f,CY+9)},H?Gold:DkMuted,2.2f);
+            const float BW=FMath::Min(360*Pt,float(R.GetSize().X));
+            Fill({CX-BW*.5f,R.Top+62*Pt},{BW,3*Pt},DkTrack.CopyWithNewOpacity(.14f*Alpha));
+            Fill({CX-BW*.5f,R.Top+62*Pt},{BW*FMath::Clamp(Selected.HealthFraction,0.f,1.f),3*Pt},DkRed.CopyWithNewOpacity(Alpha),1);
         }
     }
-    // ---- Radar (top right), retail colours and ranges
+    // ---- Radar (top right): a gold ring, retail colours and ranges, and where you are
     {
         const FVector2D RC=DesktopRadarCenter();const float RR=DesktopRadarRadius();
-        Round(RC-FVector2D(RR,RR),{RR*2,RR*2},DkGlass.CopyWithNewOpacity(.6f),RR,DkEdge,.75f);
-        Lines({RC-FVector2D(0,RR-6),RC+FVector2D(0,RR-6)},FLinearColor(1,1,1,.12f),1);
-        Lines({RC-FVector2D(RR-6,0),RC+FVector2D(RR-6,0)},FLinearColor(1,1,1,.12f),1);
+        Disc(RC,RR,FLinearColor(FColor(0x07,0x09,0x0F,0x73)),0);
+        Lines(Ring(RC,RR),DkGoldLine.CopyWithNewOpacity(Hovered("Radar",-1)?.8f:.5f));
+        Lines(Ring(RC,RR*.5f),FLinearColor(FColor(0xED,0xE4,0xCF,0x1A)));
+        Lines({RC-FVector2D(0,RR-6*Pt),RC+FVector2D(0,RR-6*Pt)},FLinearColor(FColor(0xED,0xE4,0xCF,0x14)));
+        Lines({RC-FVector2D(RR-6*Pt,0),RC+FVector2D(RR-6*Pt,0)},FLinearColor(FColor(0xED,0xE4,0xCF,0x14)));
         RadarBlips.Reset();
         FACEPosition Me;
         if(PC && !PC->TryGetLocallyPredictedPosition(Me))Me=Client->GetPlayerPosition();
@@ -809,10 +870,9 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
             const double Range=ACERadarVisuals::RangeAc(MyCell);
             const double MX=((MyCell>>24)&0xFF)*192.0+Me.Location.X,MY=((MyCell>>16)&0xFF)*192.0+Me.Location.Y;
             const FVector Fwd=Me.GetAceForwardInAcSpace();const double SinH=Fwd.X,CosH=Fwd.Y;
-            // North marker on the rim.
             {
-                const FVector2D N=RC+FVector2D(-SinH,-CosH)*(RR-14);
-                Text(N-FVector2D(10,10),{20,20},TEXT("N"),10,Gold,1,true);
+                const FVector2D N=RC+FVector2D(-SinH,-CosH)*(RR-11*Pt);
+                Text(N-FVector2D(10*Pt,8*Pt),{20*Pt,16*Pt},TEXT("N"),3,8,DkGold,1,false);
             }
             const int32 SelfGuid=Client->GetPlayerGuid();
             for(const auto& Pair:Session->GetWorldObjects())
@@ -823,121 +883,149 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
                 const double DX=((Cell>>24)&0xFF)*192.0+O.Position.Location.X-MX,DY=((Cell>>16)&0xFF)*192.0+O.Position.Location.Y-MY;
                 if(DX*DX+DY*DY>Range*Range)continue;
                 const double RelX=DX*CosH-DY*SinH,RelY=DX*SinH+DY*CosH;
-                const FVector2D P=RC+FVector2D(RelX,-RelY)*((RR-8)/Range);
+                const FVector2D P=RC+FVector2D(RelX,-RelY)*((RR-6*Pt)/Range);
                 FLinearColor Color=UACEUIGameplayBinder::ColorFromRadarBlip(UACEUIGameplayBinder::ResolveRadarColor(O));
                 if(FMath::Abs(O.Position.Location.Z-Me.Location.Z)>=5)Color=Color*.65f;
                 Color.A=1;
-                Round(P-FVector2D(4.5f,4.5f),{9,9},Color,4.5f);
-                if(O.Guid==Selected.Guid)Round(P-FVector2D(9,9),{18,18},FLinearColor::Transparent,9,DkWhite,1.5f);
+                Disc(P,3.5f*Pt,Color,2);
+                if(O.Guid==Selected.Guid)Lines(Ring(P,7*Pt,24),DkWhite,1.2f*Pt,3);
                 RadarBlips.Add({O.Guid,P});
             }
+            // Where you are: retail coordinates outdoors.
+            if((MyCell&0xFFFF)<0x100)Text({RC.X-RR-20*Pt,RC.Y+RR+8*Pt},{RR*2+40*Pt,16*Pt},ACERetailCommandSyntax::CorpseCoordinates(MyCell),3,8.5f,DkMuted,1);
         }
-        Lines({RC+FVector2D(-6,6),RC+FVector2D(0,-8),RC+FVector2D(6,6)},FLinearColor(0,1,0),2);
+        Shape({RC+FVector2D(0,-8*Pt),RC+FVector2D(6*Pt,8*Pt),RC+FVector2D(0,4*Pt),RC+FVector2D(-6*Pt,8*Pt)},FLinearColor(FColor(0x7B,0xE0,0xA0)),3);
     }
-    // ---- Toolbar: one glass capsule of borderless buttons (Apple: toolbar items share glass)
+    // ---- Key hints (bottom right): each opens its window (hidden while a window covers them)
+    if(Panel.IsNone())
     {
         const auto Tools=DesktopToolbar();
-        const FSlateRect First=DesktopToolRect(0),Last=DesktopToolRect(Tools.Num()-1);
-        Round({First.Left-6,First.Top-4},{Last.Right-First.Left+12,DkTool+8},DkGlass,(DkTool+8)*.5f,DkEdge,.75f);
         const FName Root=PanelStack.IsEmpty()?Panel:PanelStack[0];
         for(int32 I=0;I<Tools.Num();++I)
         {
-            const FSlateRect R=DesktopToolRect(I);
-            const bool On=Tools[I]==Root;
-            if(On)RoundR(R,Gold.CopyWithNewOpacity(.28f),DkTool*.5f);
-            else if(Hovered("Tool",I))RoundR(R,FLinearColor(1,1,1,.10f),DkTool*.5f);
-            if(Tools[I]=="Options")
-            {
-                // Gear: a ring with spokes.
-                const FVector2D C=R.GetCenter();
-                Round(C-FVector2D(9,9),{18,18},FLinearColor::Transparent,9,DkWhite,2.f);
-                for(int32 S=0;S<8;++S){const float A=S*PI/4;Lines({C+FVector2D(FMath::Cos(A),FMath::Sin(A))*10,C+FVector2D(FMath::Cos(A),FMath::Sin(A))*14},DkWhite,2.5f);}
-            }
-            else if(Tools[I]=="Plugins")
-            {for(int32 X=0;X<2;++X)for(int32 Y=0;Y<2;++Y)Round({R.Left+17+12*X,R.Top+17+12*Y},{10,10},FLinearColor::Transparent,3,DkWhite,1.5f);}
-            else if(const auto* V=ActionVisuals.Find(Tools[I]))ImageInBox({R.Left+10,R.Top+10},{DkTool-20,DkTool-20},V->Icon);
+            const FSlateRect R=DesktopToolRect(I);const FName T=Tools[I];
+            const bool On=T==Root,H=Hovered("Tool",I);
+            const FString Key=T=="Inventory"?BindingLabel(EKeys::I):T=="Character"?BindingLabel(EKeys::P):T=="Spellbook"?BindingLabel(EKeys::M):
+                T=="Fellowship"?BindingLabel(ACEInputBindings::Action(TEXT("Fellowship"))):T=="Buffs"?TEXT("⌘4"):T=="Options"?TEXT("⌘,"):FString();
+            const FString Name=T=="Options"?TEXT("Settings"):T=="Fellowship"?TEXT("Social"):T.ToString();
+            const float KeyW=float(FMath::Max(34*Pt,Measure(Key,1,11.5f).X));
+            Text({R.Right-KeyW,R.Top},{KeyW,R.GetSize().Y},Key,1,11.5f,H?DkViolet:DkWhite,2);
+            const float LabelRight=R.Right-KeyW-12*Pt;
+            Text({R.Left,R.Top},{LabelRight-R.Left,R.GetSize().Y},Name,3,8.5f,H?DkViolet:On?DkWhite:DkMuted,2);
+            if(On)Shape(Diamond({R.Left+float(R.GetSize().X)-KeyW-12*Pt-float(Measure(Name,3,8.5f).X)-10*Pt,float(R.GetCenter().Y)},3*Pt),DkViolet,3);
         }
     }
-    // ---- Action bar (bottom centre): shortcut bar, or the spell tab in magic mode
+    // ---- Experience: a hairline along the bottom edge
+    if(auto* Dat=GetGameInstance()?GetGameInstance()->GetSubsystem<UACEDatSubsystem>():nullptr)
+    {
+        const auto& V=Client->GetPlayerVitalsView();
+        int64 Need=0;float Progress=0;
+        if(Dat->TryGetXpToNextLevel(V.TotalExperience,V.Level,Need,&Progress))
+        {
+            Fill({0,View.Y-3*Pt},{View.X,3*Pt},FLinearColor(FColor(0xED,0xE4,0xCF,0x1A)));
+            Fill({0,View.Y-3*Pt},{View.X*FMath::Clamp(Progress,0.f,1.f),3*Pt},DkGold,1);
+            Text({View.X-DkMargin-400*Pt,View.Y-20*Pt},{400*Pt,14*Pt},FString::Printf(TEXT("Level %d in %s xp · %d%%"),V.Level+1,*FText::AsNumber(Need).ToString(),FMath::FloorToInt(Progress*100)),3,7.5f,DkFaint,2);
+        }
+    }
+    // ---- Action bar (bottom centre): square slots; the spell tab in magic mode
+    DesktopPromptText.Reset();
     {
         const bool Magic=B && B->CombatMode==8;
         const int32 N=DesktopSlotCount();
         const FSlateRect First=DesktopSlotRect(0),Last=DesktopSlotRect(N-1);
-        Round({First.Left-10,First.Top-10},{Last.Right-First.Left+20,DkSlot+20},DkGlass,22,DkEdge,.75f);
-        if(Magic)Text({First.Left,First.Top-46},{400,26},FString::Printf(TEXT("Spell tab %d"),Client->GetActiveSpellBar()+1),12,DkWhite,0,true,true);
+        if(Magic)Text({First.Left,First.Top-24*Pt},{400*Pt,16*Pt},FString::Printf(TEXT("Spell tab %d"),Client->GetActiveSpellBar()+1),3,8.5f,DkMuted);
         for(int32 I=0;I<N;++I)
         {
             const FSlateRect R=DesktopSlotRect(I);
-            const FName Name=SlotAction(Magic,I);
-            const auto* V=ActionVisuals.Find(Name);
+            const auto* V=ActionVisuals.Find(SlotAction(Magic,I));
             const bool Chosen=Magic && V && V->SpellId && V->SpellId==SelectedSpell;
             const bool H=Hovered("Slot",I),Down=DesktopPressName=="Slot" && DesktopPressSlot==I;
-            RoundR(R,Down?FLinearColor(1,1,1,.04f):FLinearColor(0,0,0,.35f),12,Chosen?Gold:H?FLinearColor(1,1,1,.45f):DkEdge,Chosen?2.f:.75f);
+            FillR(R,Down?FLinearColor(FColor(0xED,0xE4,0xCF,0x18)):DkInk);
             if(V && V->Available)
             {
-                ImageInBox({R.Left+6,R.Top+6},{DkSlot-12,DkSlot-12},V->Background);
-                ImageInBox({R.Left+6,R.Top+6},{DkSlot-12,DkSlot-12},V->Icon);
-                if(!V->Badge.IsEmpty())Text({R.Left+4,R.Bottom-22},{DkSlot-8,18},V->Badge,10,DkWhite,2,true,true);
+                ImageInBox({R.Left+5*Pt,R.Top+5*Pt},R.GetSize()-FVector2D(10*Pt,10*Pt),V->Background);
+                ImageInBox({R.Left+5*Pt,R.Top+5*Pt},R.GetSize()-FVector2D(10*Pt,10*Pt),V->Icon);
+                if(!V->Badge.IsEmpty())Text({R.Left+3*Pt,R.Bottom-17*Pt},{R.GetSize().X-7*Pt,16*Pt},V->Badge,4,12,DkWhite,2);
             }
-            if(H)RoundR(R,FLinearColor(1,1,1,.08f),12);
-            Text({R.Left+6,R.Top+3},{DkSlot-12,18},DesktopSlotKey(I),10,DkMuted,0,true,true);
+            Frame(R,Chosen?DkGold:H?DkViolet:DkGoldLine,Chosen?2*Pt:1*Pt);
+            Text({R.Left+4*Pt,R.Top+2*Pt},{R.GetSize().X-8*Pt,12*Pt},DesktopSlotKey(I),1,9.5f,DkMuted,0);
         }
-        // Stance (War / Peace) on the left.
+        // Stance: a diamond, gold at peace and red at war, with its word and key under it.
+        auto Stance=[&](const FSlateRect& S,bool bWar,bool bHover,const FString& Word,FLinearColor WordColor)
+        {
+            const FVector2D C(S.GetCenter().X,S.Top+(S.GetSize().Y-16*Pt)*.5f);const float Hd=FMath::Min(float(S.GetSize().Y)-16*Pt,float(S.GetSize().X))*.5f;
+            Shape(Diamond(C,Hd),bWar?DkRed.CopyWithNewOpacity(.24f):DkInk,1);
+            auto Edge=Diamond(C,Hd);const FVector2D Close=Edge[0];Edge.Add(Close);
+            Lines(Edge,bHover?DkViolet:bWar?DkRed:DkGold,1.2f*Pt);
+            Text({S.Left-20*Pt,S.Bottom-14*Pt},{float(S.GetSize().X)+40*Pt,14*Pt},Word,3,7.5f,WordColor,1);
+        };
         {
             const FSlateRect S=DesktopStanceRect();
-            const bool H=Hovered("Stance",-1),War=B && B->CombatMode!=1;
-            RoundR(S,War?FLinearColor(.35f,.07f,.05f,.85f):DkGlass,DkSlot*.5f,H?Gold:DkEdge,H?1.5f:.75f);
-            if(const auto* V=ActionVisuals.Find("Combat"))ImageInBox({S.Left+14,S.Top+8},{DkSlot-28,DkSlot-34},V->Icon);
-            Text({S.Left,S.Bottom-24},{DkSlot,18},War?TEXT("Peace"):TEXT("War"),10,DkWhite,1,true,true);
+            Stance(S,!Peace,Hovered("Stance",-1),(Peace?TEXT("Peace · "):TEXT("War · "))+BindingLabel(EKeys::Tilde),Peace?DkGold:DkRed);
         }
-        // Melee / missile: Attack (hold to build power) and the attack height.
+        // Melee / missile: Attack (hold to build power) and High · Mid · Low over the power line.
         if(B && (B->CombatMode==2 || B->CombatMode==4))
         {
             const FSlateRect A=DesktopAttackRect();
-            const bool H=Hovered("Attack",-1);
-            RoundR(A,FLinearColor(.40f,.08f,.05f,.9f),DkSlot*.5f,H?Gold:FLinearColor(1,.5f,.4f,.7f),1.2f);
-            if(const auto* V=ActionVisuals.Find("Attack"))ImageInBox({A.Left+14,A.Top+8},{DkSlot-28,DkSlot-34},V->Icon);
-            Text({A.Left,A.Bottom-24},{DkSlot,18},TEXT("Attack"),10,DkWhite,1,true,true);
+            Stance(A,true,Hovered("Attack",-1),TEXT("Attack"),DkRed);
             static const TCHAR* Heights[]={TEXT("High"),TEXT("Mid"),TEXT("Low")};
             for(int32 I=0;I<3;++I)
             {
                 const FSlateRect R=DesktopHeightRect(I);const bool On=B->CombatAttackHeight==uint32(I+1);
-                RoundR(R,On?Gold.CopyWithNewOpacity(.85f):Hovered("Height",I)?FLinearColor(1,1,1,.16f):DkGlass,6);
-                Text({R.Left,R.Top},R.GetSize(),Heights[I],10,On?K::Color::OnAccent():DkWhite,1,true);
+                Text({R.Left,R.Top},{float(R.GetSize().X),18*Pt},Heights[I],3,8.5f,On?DkWhite:Hovered("Height",I)?DkViolet:DkFaint,1);
+                if(On){const float W=float(Measure(Heights[I],3,8.5f).X);Fill({float(R.GetCenter().X)-W*.5f,R.Top+19*Pt},{W,2*Pt},DkViolet,1);}
             }
-            // Power / accuracy above the bar (retail slider; charges while Attack is held).
             const float Frac=B->bCombatPowerCharging?B->CombatPowerOrAccuracy:B->RequestedAttackPower;
-            const float W=Last.Right-First.Left;
-            Round({First.Left,First.Top-26},{W,6},FLinearColor(1,1,1,.14f),3);
-            Round({First.Left,First.Top-26},{W*FMath::Clamp(Frac,0.f,1.f),6},FLinearColor(1,.72f,.2f),3);
+            const float W=260*Pt,X=float(View.X-W)*.5f,Y=First.Top-16*Pt;
+            Fill({X,Y},{W,3*Pt},DkTrack);
+            Fill({X,Y},{W*FMath::Clamp(Frac,0.f,1.f),3*Pt},DkAmber,1);
         }
-        // Jump charge: a gold line above the bar while Space is held.
+        // Jump charge: a gold line just above the bar while Space is held.
         if(PC && PC->IsChargingJump())
         {
             const float W=Last.Right-First.Left;
-            Round({First.Left,First.Top-36},{W,5},FLinearColor(1,1,1,.12f),2.5f);
-            Round({First.Left,First.Top-36},{W*FMath::Max(.02f,PC->GetJumpChargeFraction()),5},Gold,2.5f);
+            Fill({First.Left,First.Top-9*Pt},{W,3*Pt},DkTrack);
+            Fill({First.Left,First.Top-9*Pt},{W*FMath::Max(.02f,PC->GetJumpChargeFraction()),3*Pt},DkGold,1);
+        }
+        // Context prompt at peace: what the Use key does to your selection ("R  Talk to Greeter").
+        if(Peace && Selected.Guid && Selected.Guid!=Client->GetPlayerGuid() && !Selected.Name.IsEmpty() && BuffQueue.IsEmpty())
+        {
+            const FString Use=UseLabel();
+            const FString Verb=Use==TEXT("Talk")?TEXT("Talk to"):Use==TEXT("Trade")?TEXT("Trade with"):Use==TEXT("Shop")?TEXT("Shop with"):Use==TEXT("Attune")?TEXT("Attune to"):Use;
+            DesktopPromptText=Verb+TEXT(" ")+Selected.Name;
+            const FString Key=BindingLabel(EKeys::F);
+            const FSlateRect P=DesktopPromptRect();
+            const float KeyW=float(FMath::Max(26*Pt,Measure(Key,1,10).X+12*Pt)),TextW=float(FMath::Min(Measure(DesktopPromptText,2,19).X,P.GetSize().X-KeyW-14*Pt));
+            const float X0=float(P.GetCenter().X)-(KeyW+12*Pt+TextW)*.5f,CY=float(P.GetCenter().Y);
+            const bool H=Hovered("Prompt",-1);
+            const FSlateRect KeyBox(X0,CY-13*Pt,X0+KeyW,CY+13*Pt);
+            FillR(KeyBox,DkInk);Frame(KeyBox,H?DkViolet:DkWhite.CopyWithNewOpacity(.85f));
+            Text({KeyBox.Left,KeyBox.Top},KeyBox.GetSize(),Key,1,10,DkWhite,1,false);
+            Text({KeyBox.Right+12*Pt,CY-16*Pt},{TextW,32*Pt},DesktopPromptText,2,19,H?DkViolet:DkWhite);
+            DesktopPromptHit=FSlateRect(X0-6*Pt,CY-18*Pt,KeyBox.Right+12*Pt+TextW+6*Pt,CY+18*Pt);
         }
         if(!BuffQueue.IsEmpty() || (BuffTotal>0 && FPlatformTime::Seconds()<NextBuffAt))
         {
-            const float W=420;const FVector2D P0((ViewSize.X-W)/2,First.Top-96);
-            Round(P0,{W,36},DkGlass,18,Gold,1);
-            Text(P0,{W,36},FString::Printf(TEXT("Buffing %d of %d — move to stop"),BuffTotal-BuffQueue.Num(),BuffTotal),12,DkWhite,1);
+            const FString Line=FString::Printf(TEXT("Buffing %d of %d · move to stop"),BuffTotal-BuffQueue.Num(),BuffTotal);
+            const float W=float(Measure(Line,3,8.5f).X),CX=float(View.X)*.5f,Y=First.Top-46*Pt;
+            Text({CX-W*.5f-4*Pt,Y},{W+8*Pt,16*Pt},Line,3,8.5f,DkGold,1);
+            Fill({CX-W*.5f-60*Pt,Y+8*Pt},{44*Pt,1*Pt},DkGoldLine);Fill({CX+W*.5f+16*Pt,Y+8*Pt},{44*Pt,1*Pt},DkGoldLine);
         }
     }
     // ---- Help tag after 0.6 s over a HUD element (Apple: verb first, with the shortcut)
     if(!DesktopHoverName.IsNone() && FPlatformTime::Seconds()-DesktopHoverSince>.6 && DesktopPressName.IsNone() && !bMenuOpen)
     {
         FString Name,SlotText;DesktopHoverName.ToString().Split(TEXT("#"),&Name,&SlotText);
-        const FString Help=K::KeyGlyphs(DesktopHelp(FName(*Name),FCString::Atoi(*SlotText)));
+        const FString Help=DesktopHelp(FName(*Name),FCString::Atoi(*SlotText));
         if(!Help.IsEmpty())
         {
-            const FVector2D Size=Measure(Help,12,false)+FVector2D(24,14);
-            FVector2D P=DesktopHover+FVector2D(16,24);
-            P.X=FMath::Min(P.X,ViewSize.X-Size.X-8);if(P.Y+Size.Y>ViewSize.Y-8)P.Y=DesktopHover.Y-Size.Y-12;
-            Round(P,Size,FLinearColor(FColor(0x2A,0x2A,0x2C,0xF5)),10,DkEdge,.75f);
-            Text(P+FVector2D(12,0),{Size.X-24,Size.Y},Help,12,DkWhite);
+            const FVector2D Size=Measure(Help,0,11)+FVector2D(24*Pt,12*Pt);
+            FVector2D P=DesktopHover+FVector2D(12*Pt,18*Pt);
+            P.X=FMath::Min(P.X,View.X-Size.X-6*Pt);if(P.Y+Size.Y>View.Y-6*Pt)P.Y=DesktopHover.Y-Size.Y-10*Pt;
+            const FSlateRect R(P.X,P.Y,P.X+Size.X,P.Y+Size.Y);
+            FillR(R,FLinearColor(FColor(0x07,0x09,0x0F,0xF0)),3);Frame(R,DkGoldLine);
+            Text(P+FVector2D(12*Pt,0),{Size.X-24*Pt,Size.Y},Help,0,11,DkWhite,0,false);
         }
     }
-    return Layer+5;
+    return Layer+6;
 }

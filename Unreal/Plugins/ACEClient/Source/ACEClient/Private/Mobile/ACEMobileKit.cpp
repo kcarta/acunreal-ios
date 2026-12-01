@@ -1,11 +1,22 @@
+// UI kit for the iPhone touch UI and the Mac interface, in the "codex" style of the
+// interface concept (Docs/macOS/DESIGN.md, "Visual system"): ink ground, parchment text,
+// AC gold for ornament only (hairlines, diamonds), portal violet for anything you can press.
+// Serif (Cormorant Garamond, bundled) for names, titles and numbers; small capitals for labels.
+// No rounded cards or grouped lists: hairlines, space and type do the work.
 #include "Mobile/ACEMobileKit.h"
 #include "Mobile/ACEMobileSettings.h"
 #include "Engine/Texture2D.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Fonts/CompositeFont.h"
 #include "Styling/CoreStyle.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
+#include "Misc/Paths.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SNullWidget.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -20,55 +31,87 @@ namespace ACEMobileKit
 // ---------------------------------------------------------------- tokens
 namespace Color
 {
-// iOS 17/18 dark-mode system colors (sRGB hex; FLinearColor(FColor) converts), with
-// AC gold as the app tint. Sheets are the elevated grouped background, cards the
-// secondary grouped background, as in Settings.
-// Mac interface: dark glass chrome (#1E1E1E) with lighter content wells, white
-// hairlines, and labels at 95% / 72% white (bright enough over a game world).
-FLinearColor Material(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x1E,0x1E,0x1E,0xE0)):FLinearColor(FColor(0x1C,0x1C,0x1E,0xF2));}
-FLinearColor MaterialThick(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x1E,0x1E,0x1E,0xEB)):FLinearColor(FColor(0x1C,0x1C,0x1E,0xF7));}
-FLinearColor Card(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x2A,0x2A,0x2C,0xF2)):FLinearColor(FColor(0x2C,0x2C,0x2E));}
-FLinearColor Stroke(){return FLinearColor(1,1,1,ACEMobile::IsDesktopUI()?.10f:.08f);}
-FLinearColor Separator(){return ACEMobile::IsDesktopUI()?FLinearColor(1,1,1,.10f):FLinearColor(FColor(0x54,0x54,0x58,0x99));}
-FLinearColor Fill(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x3A,0x3A,0x3C,0xE6)):FLinearColor(FColor(0x3A,0x3A,0x3C));}
-FLinearColor FillPressed(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x2E,0x2E,0x30)):FLinearColor(FColor(0x48,0x48,0x4A));}
-FLinearColor FillHover(){return FLinearColor(FColor(0x4A,0x4A,0x4D,0xF0));}
-FLinearColor Hover(){return FLinearColor(1,1,1,.07f);}
-FLinearColor Label(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0xF2,0xF2,0xF2)):FLinearColor(FColor(0xFF,0xFF,0xFF));}
-// Readable text is always bright: no grey-on-grey. Secondary and footnote text are
-// near-white (over 9:1 on cards); only disabled controls use a mid grey.
-FLinearColor Secondary(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0xB8,0xB8,0xBA)):FLinearColor(FColor(0xE5,0xE5,0xEA));}
-FLinearColor Tertiary(){return ACEMobile::IsDesktopUI()?FLinearColor(FColor(0x9C,0x9C,0xA0)):FLinearColor(FColor(0xC7,0xC7,0xCC));}
-FLinearColor Disabled(){return FLinearColor(FColor(0x8E,0x8E,0x93));}
-FLinearColor Accent(){return FLinearColor(FColor(0xE8,0xB9,0x3C));}     // AC gold tint
-FLinearColor AccentFill(){return FLinearColor(FColor(0xE8,0xB9,0x3C,0x33));}
-FLinearColor OnAccent(){return FLinearColor(FColor(0x24,0x1A,0x02));}
-FLinearColor Danger(){return FLinearColor(FColor(0xFF,0x45,0x3A));}
-FLinearColor Success(){return FLinearColor(FColor(0x30,0xD1,0x58));}
-FLinearColor Warning(){return FLinearColor(FColor(0xFF,0x9F,0x0A));}
-FLinearColor Dim(){return FLinearColor(0,0,0,.40f);}
-FLinearColor Blue(){return FLinearColor(FColor(0x0A,0x84,0xFF));}
-FLinearColor Purple(){return FLinearColor(FColor(0xBF,0x5A,0xF2));}
-FLinearColor Teal(){return FLinearColor(FColor(0x40,0xC8,0xE0));}
-FLinearColor Indigo(){return FLinearColor(FColor(0x5E,0x5C,0xE6));}
-FLinearColor Pink(){return FLinearColor(FColor(0xFF,0x37,0x5F));}
-FLinearColor Brown(){return FLinearColor(FColor(0xAC,0x8E,0x68));}
-FLinearColor Gray(){return FLinearColor(FColor(0x8E,0x8E,0x93));}
-FLinearColor Yellow(){return FLinearColor(FColor(0xFF,0xD6,0x0A));}
+FLinearColor Ink(){return FLinearColor(FColor(0x07,0x09,0x0F));}
+FLinearColor Parchment(){return FLinearColor(FColor(0xED,0xE4,0xCF));}
+FLinearColor Gold(){return FLinearColor(FColor(0xC9,0xA2,0x4A));}
+FLinearColor Primary(){return FLinearColor(FColor(0x6F,0x5B,0xEA));}
+// Panels are ink; cards are a barely lifted ink, used sparingly (most groups have none).
+FLinearColor Material(){return FLinearColor(FColor(0x07,0x09,0x0F,0xEB));}
+FLinearColor MaterialThick(){return FLinearColor(FColor(0x07,0x09,0x0F,0xF5));}
+FLinearColor Card(){return FLinearColor(FColor(0x0E,0x12,0x1C,0xE6));}
+FLinearColor Stroke(){return FLinearColor(FColor(0xC9,0xA2,0x4A,0x4D));}     // gold hairline, 30%
+FLinearColor Separator(){return FLinearColor(FColor(0xED,0xE4,0xCF,0x14));} // parchment, 8%
+FLinearColor Fill(){return FLinearColor(FColor(0x12,0x16,0x22,0xE6));}
+FLinearColor FillPressed(){return FLinearColor(FColor(0x1E,0x22,0x34));}
+FLinearColor FillHover(){return FLinearColor(FColor(0x18,0x1D,0x2C,0xF0));}
+FLinearColor Hover(){return FLinearColor(FColor(0xED,0xE4,0xCF,0x0D));}
+// Text: opaque parchment tiers, all high contrast on ink (no dim grey text, even on an
+// iPhone in daylight): Label ~15:1, Secondary ~13:1, Tertiary ~11:1, Disabled ~6:1.
+// Hierarchy comes from size, weight, italics and caps, not from fading text out.
+FLinearColor Label(){return FLinearColor(FColor(0xF6,0xEF,0xDE));}
+FLinearColor Secondary(){return FLinearColor(FColor(0xEA,0xE1,0xCB));}
+FLinearColor Tertiary(){return FLinearColor(FColor(0xDC,0xD1,0xB8));}
+FLinearColor Disabled(){return FLinearColor(FColor(0xA0,0x98,0x86));}
+// Accent = portal violet for interactive text and selection (~9:1 on ink); fills use Primary().
+FLinearColor Accent(){return FLinearColor(FColor(0xB4,0xA8,0xFF));}
+FLinearColor AccentFill(){return FLinearColor(FColor(0x6F,0x5B,0xEA,0x38));}
+FLinearColor OnAccent(){return FLinearColor(FColor(0xF7,0xF3,0xFF));}
+FLinearColor Danger(){return FLinearColor(FColor(0xE0,0x60,0x5A));}
+FLinearColor Success(){return FLinearColor(FColor(0x7B,0xE0,0xA0));}
+FLinearColor Warning(){return FLinearColor(FColor(0xF2,0xB3,0x5A));}
+FLinearColor Dim(){return FLinearColor(FColor(0x05,0x07,0x0C,0xC8));}
+// Hues kept for status and per-item marks, muted to sit with the palette.
+FLinearColor Blue(){return FLinearColor(FColor(0x6F,0xA3,0xF2));}
+FLinearColor Purple(){return FLinearColor(FColor(0xC4,0xB9,0xFF));}
+FLinearColor Teal(){return FLinearColor(FColor(0x7F,0xD0,0xD8));}
+FLinearColor Indigo(){return FLinearColor(FColor(0x9C,0x8C,0xFF));}
+FLinearColor Pink(){return FLinearColor(FColor(0xE8,0x8A,0xA6));}
+FLinearColor Brown(){return FLinearColor(FColor(0xB8,0x96,0x6A));}
+FLinearColor Gray(){return FLinearColor(FColor(0x9A,0x96,0x8C));}
+FLinearColor Yellow(){return FLinearColor(FColor(0xF2,0xD4,0x5A));}
 }
 namespace Font
 {
-// Roboto on a 540-unit-high screen (1 pt = 1.37 units; Slate size N draws about 1.33N units),
-// modelled on the iOS scale: body 17 pt, footnote 13 pt.
-FSlateFontInfo LargeTitle(){return FCoreStyle::GetDefaultFontStyle("Bold",26);}
-FSlateFontInfo Title(){return FCoreStyle::GetDefaultFontStyle("Bold",22);}
-FSlateFontInfo Headline(){return FCoreStyle::GetDefaultFontStyle("Bold",17);}
-FSlateFontInfo Body(){return FCoreStyle::GetDefaultFontStyle("Regular",17);}
-FSlateFontInfo Callout(){return FCoreStyle::GetDefaultFontStyle("Regular",16);}
-FSlateFontInfo Subhead(){return FCoreStyle::GetDefaultFontStyle("Regular",15);}
-FSlateFontInfo Footnote(){return FCoreStyle::GetDefaultFontStyle("Regular",13);}
-FSlateFontInfo SectionHeader(){return FCoreStyle::GetDefaultFontStyle("Bold",13);}
-FSlateFontInfo Caption(){return FCoreStyle::GetDefaultFontStyle("Regular",12);}
+namespace
+{
+/** Cormorant Garamond faces, loaded once from Plugins/ACEClient/Resources/Fonts (staged as UFS). */
+const TSharedPtr<const FCompositeFont>& SerifFace(int32 Face)
+{
+    static TSharedPtr<const FCompositeFont> Faces[4];
+    // Lining-figure builds (digits 0-9 mapped to *.lf; see CormorantGaramond-LICENSE.txt):
+    // the default old-style figures made "100" read like "ıoo" in a game full of numbers.
+    static const TCHAR* Files[4]={TEXT("CormorantGaramondLF-Medium.otf"),TEXT("CormorantGaramondLF-SemiBold.otf"),TEXT("CormorantGaramondLF-Bold.otf"),TEXT("CormorantGaramondLF-MediumItalic.otf")};
+    Face=FMath::Clamp(Face,0,3);
+    if(!Faces[Face].IsValid())
+    {
+        const FString Path=FPaths::ProjectPluginsDir()/TEXT("ACEClient/Resources/Fonts")/Files[Face];
+        Faces[Face]=MakeShared<FStandaloneCompositeFont>(NAME_None,Path,EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
+    }
+    return Faces[Face];
+}
+}
+/** Mac: one size step up (1.15): a 1.6-units-per-point layout would put labels under 10 pt. */
+float Scaled(float Size){static const float K=ACEMobile::IsDesktopUI()?1.15f:1.f;return Size*K;}
+FSlateFontInfo Serif(int32 Face,float Size){return FSlateFontInfo(SerifFace(Face),Scaled(Size));}
+FSlateFontInfo Italic(float Size){return Serif(3,Size);}
+FSlateFontInfo Caps(float Size)
+{
+    // Small capitals: callers pass upper-case text (CapsText does); tracked out ~0.2 em.
+    FSlateFontInfo F=FCoreStyle::GetDefaultFontStyle("Bold",Scaled(Size));
+    F.LetterSpacing=220;
+    return F;
+}
+// Sizes are Slate points in the kit's logical units (the touch HUD's 540-unit-high screen;
+// on the Mac 1.6 units make a point). Cormorant has a small x-height, so it sits larger.
+FSlateFontInfo LargeTitle(){return Serif(1,34);}
+FSlateFontInfo Title(){return Serif(1,27);}
+FSlateFontInfo Headline(){return Serif(1,21);}
+FSlateFontInfo Body(){return Serif(0,20);}
+FSlateFontInfo Callout(){return FCoreStyle::GetDefaultFontStyle("Regular",Scaled(15));}
+FSlateFontInfo Subhead(){return FCoreStyle::GetDefaultFontStyle("Regular",Scaled(14));}
+FSlateFontInfo Footnote(){return FCoreStyle::GetDefaultFontStyle("Regular",Scaled(12));}
+FSlateFontInfo SectionHeader(){return Caps(11);}
+FSlateFontInfo Caption(){return FCoreStyle::GetDefaultFontStyle("Regular",Scaled(11));}
 }
 
 #if !PLATFORM_IOS
@@ -78,7 +121,7 @@ void Haptic(EHaptic){} // iOS: Private/IOS/ACEMobileHapticsIOS.mm
 // ---------------------------------------------------------------- widgets
 namespace
 {
-/** Rounded box that owns its brush (Slate brushes must outlive the draw). */
+/** Box that owns its brush (Slate brushes must outlive the draw). Square unless asked. */
 class SKitBox : public SCompoundWidget
 {
 public:
@@ -94,19 +137,66 @@ public:
     {
         Fill=A._Fill;Edge=A._Edge;
         const FVector4 R=A._Corners*A._Radius;
-        Brush=FSlateRoundedBoxBrush(FLinearColor::White,R,FLinearColor::White,.75f);
+        Brush=FSlateRoundedBoxBrush(FLinearColor::White,R,FLinearColor::White,1.f);
         ChildSlot[SNew(SBorder).BorderImage(&Brush).Padding(A._Padding)
             .BorderBackgroundColor_Lambda([this](){return FSlateColor(Fill.Get(FLinearColor::Transparent));})[A._Content.Widget]];
     }
     int32 OnPaint(const FPaintArgs& Args,const FGeometry& G,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bParentEnabled)const override
     {
-        // Outline colour follows the attribute (the brush itself is tinted white).
         const_cast<SKitBox*>(this)->Brush.OutlineSettings.Color=Edge.Get(FLinearColor::Transparent);
         return SCompoundWidget::OnPaint(Args,G,Cull,Out,Layer,Style,bParentEnabled);
     }
 private:
     FSlateRoundedBoxBrush Brush{FLinearColor::White};
     TAttribute<FLinearColor> Fill,Edge;
+};
+
+/** A filled shape with two cut corners (top left, bottom right): the primary button. */
+/** A drawn chevron (‹ or ›): the serif glyphs sit low and small. */
+class SKitChevron : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SKitChevron):_Right(false),_Color(FLinearColor::White){}SLATE_ARGUMENT(bool,Right)SLATE_ATTRIBUTE(FLinearColor,Color)SLATE_END_ARGS()
+    void Construct(const FArguments& A){bRight=A._Right;Tint=A._Color;}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(14,22);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool)const override
+    {
+        const FVector2D S=G.GetLocalSize();const float W=float(S.X)*.5f,H=float(S.Y)*.36f,X=float(S.X)*.5f,Y=float(S.Y)*.5f;
+        const float Tip=bRight?X+W*.5f:X-W*.5f,Back=bRight?X-W*.5f:X+W*.5f;
+        FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),{FVector2D(Back,Y-H),FVector2D(Tip,Y),FVector2D(Back,Y+H)},ESlateDrawEffect::None,Tint.Get(),true,ACEMobile::IsDesktopUI()?3.f:2.4f);
+        return Layer+1;
+    }
+private:
+    bool bRight=false;TAttribute<FLinearColor> Tint;
+};
+
+class SKitChamfer : public SCompoundWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SKitChamfer):_Cut(10.f){}
+        SLATE_ATTRIBUTE(FLinearColor,Fill)
+        SLATE_ARGUMENT(float,Cut)
+        SLATE_DEFAULT_SLOT(FArguments,Content)
+    SLATE_END_ARGS()
+    void Construct(const FArguments& A){Fill=A._Fill;Cut=A._Cut;ChildSlot[A._Content.Widget];}
+    int32 OnPaint(const FPaintArgs& Args,const FGeometry& G,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bParentEnabled)const override
+    {
+        const FVector2D S=G.GetLocalSize();const float C=FMath::Min(Cut,float(FMath::Min(S.X,S.Y))*.4f);
+        const FVector2D P[6]={{C,0},{S.X,0},{S.X,S.Y-C},{S.X-C,S.Y},{0,S.Y},{0,C}};
+        const FLinearColor Col=Fill.Get(FLinearColor::White)*Style.GetColorAndOpacityTint();
+        const FColor Vc=Col.ToFColor(true);
+        TArray<FSlateVertex> V;TArray<SlateIndex> I;
+        const FSlateRenderTransform& T=G.GetAccumulatedRenderTransform();
+        V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(T,FVector2f(S*.5),FVector2f(.5f,.5f),Vc));
+        for(const FVector2D& Pt:P)V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(T,FVector2f(Pt),FVector2f(0,0),Vc));
+        for(int32 K=0;K<6;++K){I.Add(0);I.Add(1+K);I.Add(1+(K+1)%6);}
+        static const FSlateBrush* White=FCoreStyle::Get().GetBrush("WhiteBrush");
+        const FSlateResourceHandle Handle=FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White);
+        FSlateDrawElement::MakeCustomVerts(Out,Layer,Handle,V,I,nullptr,0,0);
+        return SCompoundWidget::OnPaint(Args,G,Cull,Out,Layer+1,Style,bParentEnabled);
+    }
+private:
+    TAttribute<FLinearColor> Fill;float Cut=10.f;
 };
 
 /** Tap and long-press without capturing the pointer, so parent scroll boxes still pan. */
@@ -131,7 +221,6 @@ public:
             .Fill_Lambda([this,Filled]()
             {
                 if(bPressed)return Color::FillPressed();
-                // Mac: controls brighten under the pointer (only when they do something).
                 if(bDesktop && IsHovered() && (OnTap || OnLongPress))return Filled?Color::FillHover():Color::Hover();
                 return Filled?Color::Fill():FLinearColor::Transparent;
             })
@@ -139,8 +228,7 @@ public:
     }
     void Tick(const FGeometry&,const double Now,const float Delta)override
     {
-        // Pressed controls dip slightly, then spring back.
-        const float Want=bPressed && !bDesktop?.96f:1.f;
+        const float Want=bPressed && !bDesktop?.97f:1.f;
         if(!FMath::IsNearlyEqual(Scale,Want,.001f))
         {Scale=FMath::FInterpTo(Scale,Want,Delta,bPressed?30.f:18.f);SetRenderTransform(FSlateRenderTransform(FScale2D(Scale)));}
         if(!bDesktop && bPressed && !bLongFired && OnLongPress && FPlatformTime::Seconds()-PressTime>=.45)
@@ -173,6 +261,7 @@ public:
     // The base call clears Slate's hovered state; without it the hover fill stays on.
     void OnMouseLeave(const FPointerEvent& E)override{SCompoundWidget::OnMouseLeave(E);bPressed=false;bRightDown=false;}
     bool bPressed=false;
+    bool IsActive()const{return bPressed || (bDesktop && IsHovered());}
 private:
     bool bDesktop=false,bRightDown=false;
     bool bLongFired=false;
@@ -188,6 +277,15 @@ TSharedRef<SWidget> IconImage(UTexture2D* Texture,float Size)
     Brush->SetResourceObject(Texture);Brush->ImageSize=FVector2D(Size,Size);
     return SNew(SBox).WidthOverride(Size).HeightOverride(Size)[SNew(SImage).Image_Lambda([Brush](){return Brush.Get();})];
 }
+/** A solid rectangle (hairlines, meters) with no brush allocation per instance. */
+TSharedRef<SWidget> Solid(FLinearColor C,float W,float H)
+{
+    auto B=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(C).Padding(0);
+    auto Box=SNew(SBox)[B];
+    if(W>0)Box->SetWidthOverride(W);
+    if(H>0)Box->SetHeightOverride(H);
+    return Box;
+}
 }
 
 FString KeyGlyphs(const FString& Value)
@@ -202,7 +300,6 @@ FString KeyGlyphs(const FString& Value)
         for(const auto& M:Mods)if(Value[I]==M.Key)Word=M.Value;
         if(!Word){Out.AppendChar(Value[I]);continue;}
         Out+=Word;
-        // "⌘W" -> "Cmd-W"; a modifier on its own ("⇧" for walk) stays a word.
         if(I+1<Value.Len() && !FChar::IsWhitespace(Value[I+1]))Out.AppendChar(TEXT('-'));
     }
     return Out;
@@ -239,77 +336,117 @@ TSharedRef<SWidget> Text(const FString& Value,const FSlateFontInfo& Font,FLinear
     if(bWrap)T->SetAutoWrapText(true);else T->SetOverflowPolicy(ETextOverflowPolicy::Ellipsis);
     return T;
 }
+TSharedRef<SWidget> CapsText(const FString& Value,FLinearColor Color,float Size)
+{
+    return Text(PointerWording(Value).ToUpper(),Font::Caps(Size),Color);
+}
+TSharedRef<SWidget> Diamond(float Size,FLinearColor Color)
+{
+    // A square turned 45 degrees: the codex's marker for "this one" and for ornament.
+    auto D=Solid(Color,Size,Size);
+    D->SetRenderTransformPivot(FVector2D(.5f,.5f));
+    D->SetRenderTransform(FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(45.f))));
+    return SNew(SBox).WidthOverride(Size*1.42f).HeightOverride(Size*1.42f).HAlign(HAlign_Center).VAlign(VAlign_Center)[D];
+}
+TSharedRef<SWidget> Hairline(FLinearColor Color,float Thickness,bool bVertical)
+{
+    // Units are smaller than points (1.6 per point on the Mac): keep a 1-unit hairline visible.
+    const float T=Thickness*(ACEMobile::IsDesktopUI()?1.6f:1.3f);
+    return bVertical?Solid(Color,T,0):Solid(Color,0,T);
+}
+TSharedRef<SWidget> Ornament(float Width)
+{
+    // Gold rule, diamond, short rule: under titles.
+    return SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Solid(Color::Gold(),Width*.7f,1)]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[Diamond(6,Color::Gold())]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Solid(Color::Gold(),Width*.25f,1)];
+}
 TSharedRef<SWidget> Material(TSharedRef<SWidget> Content,float Radius,FMargin Padding,bool bBlur,FLinearColor Fill)
 {
     const FLinearColor F=Fill.A>0?Fill:Color::Material();
-    TSharedRef<SWidget> Box=SNew(SKitBox).Radius(Radius).Padding(Padding).Fill(F).Edge(Color::Stroke())[Content];
+    TSharedRef<SWidget> Box=SNew(SKitBox).Radius(FMath::Min(Radius,4.f)).Padding(Padding).Fill(F).Edge(Color::Stroke())[Content];
     if(!bBlur)return Box;
-    return SNew(SBackgroundBlur).BlurStrength(12).CornerRadius(FVector4(Radius,Radius,Radius,Radius)).Padding(0)[Box];
+    return SNew(SBackgroundBlur).BlurStrength(10).CornerRadius(FVector4(0,0,0,0)).Padding(0)[Box];
 }
 TSharedRef<SWidget> Icon(UTexture2D* Texture,float Size,bool bTile)
 {
     if(!bTile)return IconImage(Texture,Size);
-    return SNew(SKitBox).Radius(Size*.22f).Fill(Color::Fill()).Padding(FMargin(Size*.08f))[IconImage(Texture,Size*.84f)];
+    // Item and spell art in a square gold-hairline frame (no coloured tiles).
+    return SNew(SKitBox).Radius(0).Fill(FLinearColor(0,0,0,.35f)).Edge(Color::Stroke()).Padding(FMargin(Size*.08f))[IconImage(Texture,Size*.84f)];
 }
 TSharedRef<SWidget> Pressable(TSharedRef<SWidget> Content,TFunction<void()> OnTap,TFunction<void()> OnLongPress,float Radius,bool bFilled)
 {
-    auto P=SNew(SKitPressable).Radius(Radius).Filled(bFilled)[Content];
+    auto P=SNew(SKitPressable).Radius(FMath::Min(Radius,4.f)).Filled(bFilled)[Content];
     P->OnTap=MoveTemp(OnTap);P->OnLongPress=MoveTemp(OnLongPress);
     return P;
 }
 TSharedRef<SWidget> Button(const FString& Label,TFunction<void()> OnTap,EButton Style,bool bEnabled,float Height)
 {
-    const FLinearColor TextColor=!bEnabled?Color::Disabled():Style==EButton::Primary?Color::OnAccent():Style==EButton::Destructive?Color::Danger():Style==EButton::Plain?Color::Accent():Color::Label();
-    auto Label_=SNew(SBox).HeightOverride(Height).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(16,0))
-        [Text(Label,Font::Headline(),TextColor)];
     if(Style==EButton::Primary)
     {
+        // Chamfered violet plate with a serif label (the concept's "Enter Dereth").
         auto Holder=MakeShared<TWeakPtr<SKitPressable>>();
-        auto P=SNew(SKitPressable).Radius(ControlRadius).Filled(false)[SNew(SKitBox).Radius(ControlRadius)
-            .Fill_Lambda([Holder,bEnabled](){if(!bEnabled)return Color::Fill();auto Pin=Holder->Pin();
-                if(Pin && Pin->bPressed)return Color::Accent()*FLinearColor(.8f,.8f,.8f,1);
-                if(Pin && ACEMobile::IsDesktopUI() && Pin->IsHovered())return Color::Accent()*FLinearColor(1.1f,1.1f,1.1f,1);
-                return Color::Accent();})[Label_]];
+        auto Plate=SNew(SKitChamfer).Cut(FMath::Clamp(Height*.22f,6.f,14.f))
+            .Fill_Lambda([Holder,bEnabled]()
+            {
+                if(!bEnabled)return Color::Primary().CopyWithNewOpacity(.35f);
+                auto Pin=Holder->Pin();
+                return Pin && Pin->IsActive()?FLinearColor(FColor(0x82,0x6F,0xF2)):Color::Primary();
+            })
+            [SNew(SBox).HeightOverride(Height).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(28,0))
+                [Text(Label,Font::Serif(2,Height>=52?22.f:19.f),bEnabled?Color::OnAccent():Color::OnAccent().CopyWithNewOpacity(.6f))]];
+        auto P=SNew(SKitPressable).Radius(0).Filled(false)[Plate];
         *Holder=P;
         if(bEnabled)P->OnTap=MoveTemp(OnTap);
         return P;
     }
-    auto P=SNew(SKitPressable).Radius(ControlRadius).Filled(Style!=EButton::Plain)[Label_];
+    // Everything else is a word in small capitals: violet to act, red to destroy.
+    const FLinearColor C=!bEnabled?Color::Disabled():Style==EButton::Destructive?Color::Danger():Style==EButton::Secondary?Color::Label():Color::Accent();
+    auto Line=SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[CapsText(Label,C,12)];
+    if(Style==EButton::Secondary)Line->AddSlot().AutoHeight().HAlign(HAlign_Fill).Padding(0,5,0,0)[Hairline(Color::Stroke(),1)];
+    auto P=SNew(SKitPressable).Radius(0).Filled(false)
+        [SNew(SBox).HeightOverride(Height).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(16,0))[Line]];
     if(bEnabled)P->OnTap=MoveTemp(OnTap);
     return P;
 }
 TSharedRef<SWidget> Chip(const FString& Label,bool bSelected,TFunction<void()> OnTap)
 {
-    // 44 visible + 8 above and below = a 60-unit (44 pt) touch target.
-    auto P=SNew(SKitPressable).Radius(22).Filled(!bSelected).HitPad(FMargin(0,8))
-        [SNew(SKitBox).Radius(22).Fill(bSelected?Color::AccentFill():FLinearColor::Transparent).Edge(bSelected?Color::Accent():FLinearColor::Transparent)
-            [SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(16,0))[Text(Label,Font::Subhead(),bSelected?Color::Accent():Color::Label())]]];
+    // A word with a violet underline when chosen (44 visible + 8 padding = a 60-unit target).
+    auto P=SNew(SKitPressable).Radius(0).Filled(false).HitPad(FMargin(0,8))
+        [SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(10,0))[SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight()[CapsText(Label,bSelected?Color::Label():Color::Tertiary(),11)]
+            +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)[Hairline(bSelected?Color::Accent():FLinearColor::Transparent,2)]]];
     P->OnTap=MoveTemp(OnTap);
     return P;
 }
 TSharedRef<SWidget> Segmented(const TArray<FString>& Items,int32 Selected,TFunction<void(int32)> OnSelect)
 {
+    // Tabs as words: the chosen one in parchment with a violet underline.
     auto Row_=SNew(SHorizontalBox);
     for(int32 I=0;I<Items.Num();++I)
     {
         const bool On=I==Selected;
-        auto Cell=SNew(SKitPressable).Radius(9).Filled(false)
-            [SNew(SKitBox).Radius(9).Fill(On?FLinearColor(FColor(0x63,0x63,0x66)):FLinearColor::Transparent)
-                [SNew(SBox).HeightOverride(44).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(6,0))
-                    [Text(Items[I],Items.Num()>4?(On?FCoreStyle::GetDefaultFontStyle("Bold",14):Font::Footnote()):On?Font::Headline():Font::Callout(),Color::Label())]]];
+        auto Cell=SNew(SKitPressable).Radius(0).Filled(false)
+            [SNew(SBox).HeightOverride(44).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(4,0))[SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[CapsText(Items[I],On?Color::Label():Color::Tertiary(),Items.Num()>5?10.f:11.f)]
+                +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0,6,0,0)[Hairline(On?Color::Accent():FLinearColor::Transparent,2)]]];
         Cell->OnTap=[OnSelect,I](){Haptic(EHaptic::Selection);OnSelect(I);};
-        Row_->AddSlot().FillWidth(1).Padding(1)[Cell];
+        Row_->AddSlot().FillWidth(1)[Cell];
     }
-    return SNew(SBox).Padding(FMargin(0,4))[SNew(SKitBox).Radius(11).Fill(FLinearColor(FColor(0x76,0x76,0x80,0x3D))).Padding(FMargin(3))[Row_]];
+    return SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()[Row_]
+        +SVerticalBox::Slot().AutoHeight()[Hairline(Color::Separator(),1)];
 }
 TSharedRef<SWidget> Switch(bool bOn,TFunction<void()> OnToggle,bool bEnabled)
 {
-    // iOS switch: 70x42 track (gold when on), 36-unit knob; 60-unit touch area.
-    auto Knob=SNew(SBox).WidthOverride(36).HeightOverride(36)[SNew(SKitBox).Radius(18).Fill(bEnabled?FLinearColor::White:Color::Disabled())];
-    const FLinearColor OnColor=ACEMobile::IsDesktopUI()?Color::Accent():Color::Success();
-    auto Track=SNew(SKitBox).Radius(21).Fill(bOn?(bEnabled?OnColor:OnColor.CopyWithNewOpacity(.4f)):FLinearColor(FColor(0x39,0x39,0x3D))).Padding(FMargin(3))
-        [SNew(SBox).WidthOverride(64).HeightOverride(36).HAlign(bOn?HAlign_Right:HAlign_Left)[Knob]];
-    auto P=SNew(SKitPressable).Radius(21).Filled(false).HitPad(FMargin(0,9))[Track];
+    // A hairline track with a square knob; violet when on. 60-unit touch area.
+    const FLinearColor Edge=!bEnabled?Color::Disabled():bOn?Color::Accent():Color::Tertiary();
+    auto Knob=SNew(SBox).WidthOverride(16).HeightOverride(16)[SNew(SKitBox).Radius(0).Fill(bOn && bEnabled?Color::Accent():Edge)];
+    auto Track=SNew(SKitBox).Radius(0).Fill(bOn?Color::AccentFill():FLinearColor::Transparent).Edge(Edge).Padding(FMargin(4))
+        [SNew(SBox).WidthOverride(36).HeightOverride(16).HAlign(bOn?HAlign_Right:HAlign_Left)[Knob]];
+    auto P=SNew(SKitPressable).Radius(0).Filled(false).HitPad(FMargin(0,16))[Track];
     if(bEnabled)P->OnTap=[OnToggle](){Haptic(EHaptic::Selection);OnToggle();};
     return P;
 }
@@ -320,12 +457,12 @@ const FSliderStyle& KitSliderStyle()
     static FSliderStyle Style=[]()
     {
         FSliderStyle S=FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
-        // White track, tinted by SliderBarColor (a light translucent grey: readable on dark cards).
-        const FSlateRoundedBoxBrush Bar(FLinearColor::White,2.f);
-        const FSlateRoundedBoxBrush Thumb(FLinearColor::White,19.f,Color::Accent(),2.f,FVector2D(38,38));
+        const FSlateRoundedBoxBrush Bar(FLinearColor::White,0.f);
+        // A parchment square thumb on a thin track.
+        const FSlateRoundedBoxBrush Thumb(Color::Parchment(),0.f,Color::Ink(),2.f,FVector2D(22,22));
         S.SetNormalBarImage(Bar).SetHoveredBarImage(Bar).SetDisabledBarImage(Bar);
         S.SetNormalThumbImage(Thumb).SetHoveredThumbImage(Thumb).SetDisabledThumbImage(Thumb);
-        S.SetBarThickness(4.f);
+        S.SetBarThickness(2.f);
         return S;
     }();
     return Style;
@@ -334,90 +471,16 @@ const FSliderStyle& KitSliderStyle()
 TSharedRef<SWidget> Slider(float Value,TFunction<void(float)> OnChanged)
 {
     return SNew(SBox).HeightOverride(60).Padding(FMargin(4,0))[SNew(SSlider).Style(&KitSliderStyle()).Value(Value)
-        .SliderBarColor(FLinearColor(1,1,1,.30f)).OnValueChanged_Lambda([OnChanged](float V){OnChanged(V);})];
+        .SliderBarColor(FLinearColor(FColor(0xED,0xE4,0xCF,0x59))).OnValueChanged_Lambda([OnChanged](float V){OnChanged(V);})];
 }
 TSharedRef<SWidget> SliderBound(TAttribute<float> Value,TFunction<void(float)> OnChanged,TFunction<void()> OnEnd,int32 Steps)
 {
-    auto S=SNew(SSlider).Style(&KitSliderStyle()).Value(Value).SliderBarColor(FLinearColor(1,1,1,.30f))
+    auto S=SNew(SSlider).Style(&KitSliderStyle()).Value(Value).SliderBarColor(FLinearColor(FColor(0xED,0xE4,0xCF,0x59)))
         .OnValueChanged_Lambda([OnChanged](float V){if(OnChanged)OnChanged(V);})
         .OnMouseCaptureEnd_Lambda([OnEnd](){if(OnEnd)OnEnd();})
         .OnControllerCaptureEnd_Lambda([OnEnd](){if(OnEnd)OnEnd();});
-    // Arrow keys and a gamepad move one step (one attribute point).
     if(Steps>0)S->SetStepSize(1.f/Steps);
     return SNew(SBox).HeightOverride(60).Padding(FMargin(4,0))[S];
-}
-TSharedRef<SWidget> Stepper(const FString& Value,TFunction<void()> OnMinus,TFunction<void()> OnPlus,bool bCanMinus,bool bCanPlus,TFunction<void()> OnPlusLong)
-{
-    auto Half=[](const FString& Glyph,bool Enabled,TFunction<void()> Tap,TFunction<void()> Long)
-    {
-        auto P=SNew(SKitPressable).Radius(9).Filled(false)
-            [SNew(SBox).WidthOverride(56).HeightOverride(44).HAlign(HAlign_Center).VAlign(VAlign_Center)
-                [Text(Glyph,Font::Title(),Enabled?Color::Label():Color::Disabled())]];
-        if(Enabled){P->OnTap=MoveTemp(Tap);P->OnLongPress=MoveTemp(Long);}
-        return P;
-    };
-    return SNew(SHorizontalBox)
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[Text(Value,Font::Body(),Color::Secondary())]
-        +SHorizontalBox::Slot().AutoWidth()[SNew(SKitBox).Radius(10).Fill(Color::Fill())[SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().AutoWidth()[Half(TEXT("–"),bCanMinus,MoveTemp(OnMinus),nullptr)]
-            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(1).HeightOverride(22)[SNew(SKitBox).Radius(0).Fill(Color::Separator())]]
-            +SHorizontalBox::Slot().AutoWidth()[Half(TEXT("+"),bCanPlus,MoveTemp(OnPlus),MoveTemp(OnPlusLong))]]];
-}
-TSharedRef<SWidget> Row(const FRow& R)
-{
-    auto Line=SNew(SHorizontalBox);
-    if(R.Icon && R.IconBackground)
-        Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[SNew(SKitBox).Radius(9).Fill(Color::Fill()).Edge(R.IconEdge)
-            [SNew(SOverlay)+SOverlay::Slot().Padding(2)[IconImage(R.IconBackground,36)]+SOverlay::Slot().Padding(2)[IconImage(R.Icon,36)]]];
-    else if(R.Icon && R.IconTint.A>0)
-        Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,14,0)[SNew(SKitBox).Radius(9).Fill(R.IconTint).Padding(FMargin(4))[IconImage(R.Icon,32)]];
-    else if(R.Icon)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[Icon(R.Icon,40)];
-    auto Titles=SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight()[Text(R.Title,Font::Body(),R.TitleColor.A>0?R.TitleColor:R.bSelected?Color::Accent():Color::Label())];
-    if(!R.Subtitle.IsEmpty())Titles->AddSlot().AutoHeight().Padding(0,1,0,0)[Text(R.Subtitle,Font::Subhead(),Color::Secondary())];
-    Line->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Titles];
-    if(R.Accessory)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[R.Accessory.ToSharedRef()];
-    else if(!R.Trailing.IsEmpty())Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[Text(R.Trailing,Font::Body(),R.TrailingColor.A>0?R.TrailingColor:Color::Secondary())];
-    if(R.bChevron)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[Text(TEXT("›"),Font::Title(),Color::Disabled())];
-    // 60 units = 44 pt; 72 with a subtitle.
-    auto Body=SNew(SBox).MinDesiredHeight(R.Subtitle.IsEmpty()?RowHeight:RowHeight+12).VAlign(VAlign_Center).Padding(FMargin(16,6))[Line];
-    if(!R.OnTap && !R.OnLongPress)return Body;
-    auto P=SNew(SKitPressable).Radius(0).Filled(false)[Body];
-    P->OnTap=R.OnTap;P->OnLongPress=R.OnLongPress;
-    return P;
-}
-TSharedRef<SWidget> Section(const FString& Header,const TArray<TSharedRef<SWidget>>& Rows,const FString& Footer)
-{
-    auto Box=SNew(SVerticalBox);
-    if(!Header.IsEmpty())
-    {
-        // macOS (System Settings): sentence case, semibold, in the label colour.
-        if(ACEMobile::IsDesktopUI())Box->AddSlot().AutoHeight().Padding(6,16,16,8)[Text(Header,Font::Headline(),Color::Label())];
-        else Box->AddSlot().AutoHeight().Padding(16,14,16,6)[Text(Header.ToUpper(),Font::SectionHeader(),Color::Tertiary())];
-    }
-    auto Group=SNew(SVerticalBox);
-    for(int32 I=0;I<Rows.Num();++I)
-    {
-        if(I>0)Group->AddSlot().AutoHeight().Padding(16,0,0,0)[SNew(SBox).HeightOverride(1)[SNew(SKitBox).Radius(0).Fill(Color::Separator())]];
-        Group->AddSlot().AutoHeight()[Rows[I]];
-    }
-    Box->AddSlot().AutoHeight()[SNew(SKitBox).Radius(CardRadius).Fill(Color::Card())[Group]];
-    if(!Footer.IsEmpty())Box->AddSlot().AutoHeight().Padding(16,8,16,0)[Text(Footer,Font::Footnote(),Color::Tertiary(),true)];
-    Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(10)];
-    return Box;
-}
-TSharedRef<SWidget> GridCell(UTexture2D* Background,UTexture2D* IconTexture,const FString& Badge,bool bSelected,float Size,TFunction<void()> OnTap,TFunction<void()> OnLongPress,FLinearColor Edge)
-{
-    auto Overlay=SNew(SOverlay)
-        +SOverlay::Slot().Padding(Size*.1f)[IconImage(Background,Size*.8f)]
-        +SOverlay::Slot().Padding(Size*.1f)[IconImage(IconTexture,Size*.8f)];
-    if(!Badge.IsEmpty())Overlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(2)
-        [SNew(SKitBox).Radius(6).Fill(FLinearColor(0,0,0,.75f)).Padding(FMargin(4,0))[Text(Badge,Font::Caption(),Color::Label())]];
-    const FLinearColor Ring=bSelected?Color::Accent():Edge;
-    auto Cell=SNew(SKitPressable).Radius(12).Filled(true)
-        [SNew(SKitBox).Radius(12).Edge(Ring)[SNew(SBox).WidthOverride(Size).HeightOverride(Size)[Overlay]]];
-    Cell->OnTap=MoveTemp(OnTap);Cell->OnLongPress=MoveTemp(OnLongPress);
-    return Cell;
 }
 FString Short(int64 Value)
 {
@@ -425,6 +488,76 @@ FString Short(int64 Value)
     if(Value>=1000000)return FString::Printf(TEXT("%.1fm"),Value/1e6).Replace(TEXT(".0m"),TEXT("m"));
     if(Value>=10000)return FString::Printf(TEXT("%lldk"),Value/1000);
     return FString::Printf(TEXT("%lld"),Value);
+}
+TSharedRef<SWidget> Stepper(const FString& Value,TFunction<void()> OnMinus,TFunction<void()> OnPlus,bool bCanMinus,bool bCanPlus,TFunction<void()> OnPlusLong)
+{
+    // ‹ value ›: violet serif arrows around the value.
+    auto Half=[](bool bRight,bool Enabled,TFunction<void()> Tap,TFunction<void()> Long)
+    {
+        auto P=SNew(SKitPressable).Radius(0).Filled(false)
+            [SNew(SBox).WidthOverride(44).HeightOverride(44).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                [SNew(SBox).WidthOverride(14).HeightOverride(22)[SNew(SKitChevron).Right(bRight).Color(Enabled?Color::Accent():Color::Disabled())]]];
+        if(Enabled){P->OnTap=MoveTemp(Tap);P->OnLongPress=MoveTemp(Long);}
+        return P;
+    };
+    auto Row_=SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth()[Half(false,bCanMinus,MoveTemp(OnMinus),nullptr)];
+    if(!Value.IsEmpty())Row_->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6,0)[SNew(SBox).MinDesiredWidth(56).HAlign(HAlign_Center)[Text(Value,Font::Serif(1,20),Color::Label())]];
+    Row_->AddSlot().AutoWidth()[Half(true,bCanPlus,MoveTemp(OnPlus),MoveTemp(OnPlusLong))];
+    return Row_;
+}
+TSharedRef<SWidget> Row(const FRow& R)
+{
+    auto Line=SNew(SHorizontalBox);
+    // Selection: a gold diamond in the margin and a violet title.
+    Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[SNew(SBox).WidthOverride(10)[R.bSelected?Diamond(6,Color::Gold()):SNullWidget::NullWidget]];
+    if(R.Icon && R.IconBackground)
+        Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,14,0)[SNew(SKitBox).Radius(0).Fill(FLinearColor(0,0,0,.35f)).Edge(R.IconEdge.A>0?R.IconEdge:Color::Stroke())
+            [SNew(SOverlay)+SOverlay::Slot().Padding(2)[IconImage(R.IconBackground,36)]+SOverlay::Slot().Padding(2)[IconImage(R.Icon,36)]]];
+    else if(R.Icon)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,14,0)[Icon(R.Icon,40)];
+    auto Titles=SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()[Text(R.Title,Font::Body(),R.TitleColor.A>0?R.TitleColor:R.bSelected?Color::Accent():Color::Label())];
+    if(!R.Subtitle.IsEmpty())Titles->AddSlot().AutoHeight().Padding(0,1,0,0)[Text(R.Subtitle,Font::Subhead(),Color::Tertiary())];
+    Line->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Titles];
+    if(R.Accessory)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[R.Accessory.ToSharedRef()];
+    else if(!R.Trailing.IsEmpty())Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[Text(R.Trailing,Font::Serif(1,19),R.TrailingColor.A>0?R.TrailingColor:Color::Secondary())];
+    if(R.bChevron)Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12,0,0,0)[Text(TEXT("›"),Font::Serif(1,26),Color::Accent())];
+    auto Body=SNew(SBox).MinDesiredHeight(R.Subtitle.IsEmpty()?RowHeight:RowHeight+10).VAlign(VAlign_Center).Padding(FMargin(4,4,8,4))[Line];
+    if(!R.OnTap && !R.OnLongPress)return Body;
+    auto P=SNew(SKitPressable).Radius(0).Filled(false)[Body];
+    P->OnTap=R.OnTap;P->OnLongPress=R.OnLongPress;
+    return P;
+}
+TSharedRef<SWidget> Section(const FString& Header,const TArray<TSharedRef<SWidget>>& Rows,const FString& Footer)
+{
+    // A small-capitals label over a gold hairline, rows divided by faint rules, no card.
+    auto Box=SNew(SVerticalBox);
+    if(!Header.IsEmpty())
+    {
+        Box->AddSlot().AutoHeight().Padding(4,18,4,8)[CapsText(Header,Color::Tertiary(),11)];
+        Box->AddSlot().AutoHeight()[Hairline(Color::Stroke(),1)];
+    }
+    for(int32 I=0;I<Rows.Num();++I)
+    {
+        if(I>0)Box->AddSlot().AutoHeight().Padding(24,0,0,0)[Hairline(Color::Separator(),1)];
+        Box->AddSlot().AutoHeight()[Rows[I]];
+    }
+    if(!Footer.IsEmpty())Box->AddSlot().AutoHeight().Padding(4,8,4,0)[Text(Footer,Font::Italic(17),Color::Secondary(),true)];
+    Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(8)];
+    return Box;
+}
+TSharedRef<SWidget> GridCell(UTexture2D* Background,UTexture2D* IconTexture,const FString& Badge,bool bSelected,float Size,TFunction<void()> OnTap,TFunction<void()> OnLongPress,FLinearColor Edge)
+{
+    auto Overlay=SNew(SOverlay)
+        +SOverlay::Slot().Padding(Size*.1f)[IconImage(Background,Size*.8f)]
+        +SOverlay::Slot().Padding(Size*.1f)[IconImage(IconTexture,Size*.8f)];
+    if(!Badge.IsEmpty())Overlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(3,0,4,1)
+        [SNew(STextBlock).Text(FText::FromString(Badge)).Font(Font::Serif(2,14)).ColorAndOpacity(Color::Label()).ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,.9f))];
+    // Square slot with a gold hairline; violet when chosen; an item's own edge colour otherwise.
+    const FLinearColor Ring=bSelected?Color::Accent():Edge.A>0?Edge:Color::Stroke();
+    auto Cell=SNew(SKitPressable).Radius(0).Filled(false)
+        [SNew(SKitBox).Radius(0).Fill(FLinearColor(0,0,0,.45f)).Edge(Ring)[SNew(SBox).WidthOverride(Size).HeightOverride(Size)[Overlay]]];
+    Cell->OnTap=MoveTemp(OnTap);Cell->OnLongPress=MoveTemp(OnLongPress);
+    return Cell;
 }
 
 namespace
@@ -447,7 +580,6 @@ public:
 private:
     void Apply(float T)
     {
-        // Ease out (cubic): fast start, gentle landing, like a UIKit spring without bounce.
         const float E=1-FMath::Pow(1-T,3);
         SetRenderTransform(FSlateRenderTransform(FVector2D(FMath::Lerp(From,To,E)*Width,0)));
         SetRenderOpacity(bFadeIn?FMath::Lerp(.0f,1.f,E):bFadeOut?1-E:1.f);
@@ -455,21 +587,19 @@ private:
     float From=0,To=0,Duration=.3f,Width=600;double Start=0;bool bPlaying=false,bFadeIn=false,bFadeOut=false;
 };
 
-/** Drag right to dismiss a side sheet (on the edge handle and the header). */
+/** Drag right to dismiss a side sheet (on the edge handle). */
 class SKitSwipe : public SCompoundWidget
 {
 public:
     SLATE_BEGIN_ARGS(SKitSwipe){}SLATE_DEFAULT_SLOT(FArguments,Content)SLATE_END_ARGS()
     TFunction<void()> OnDismiss;
-    TFunction<void(float)> OnDrag;
     void Construct(const FArguments& A){ChildSlot[A._Content.Widget];}
     FReply Begin(FVector2D P){bDown=true;Start=P;return FReply::Handled().CaptureMouse(AsShared());}
-    FReply Move(FVector2D P){if(!bDown)return FReply::Unhandled();const float Dx=FMath::Max(0.f,float(P.X-Start.X));if(OnDrag)OnDrag(Dx);return FReply::Handled();}
+    FReply Move(FVector2D P){return bDown?FReply::Handled():FReply::Unhandled();}
     FReply End(FVector2D P)
     {
         if(!bDown)return FReply::Unhandled();bDown=false;
-        const float Dx=float(P.X-Start.X);if(OnDrag)OnDrag(0);
-        if(Dx>90 && OnDismiss){Haptic(EHaptic::Light);OnDismiss();}
+        if(float(P.X-Start.X)>90 && OnDismiss){Haptic(EHaptic::Light);OnDismiss();}
         return FReply::Handled().ReleaseMouseCapture();
     }
     FReply OnTouchStarted(const FGeometry&,const FPointerEvent& E)override{return Begin(E.GetScreenSpacePosition());}
@@ -478,7 +608,7 @@ public:
     FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E)override{return E.GetEffectingButton()==EKeys::LeftMouseButton?Begin(E.GetScreenSpacePosition()):FReply::Unhandled();}
     FReply OnMouseMove(const FGeometry&,const FPointerEvent& E)override{return Move(E.GetScreenSpacePosition());}
     FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent& E)override{return End(E.GetScreenSpacePosition());}
-    void OnMouseCaptureLost(const FCaptureLostEvent&)override{bDown=false;if(OnDrag)OnDrag(0);}
+    void OnMouseCaptureLost(const FCaptureLostEvent&)override{bDown=false;}
 private:
     bool bDown=false;FVector2D Start=FVector2D::ZeroVector;
 };
@@ -487,27 +617,29 @@ private:
 TSharedRef<SWidget> Sheet(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TFunction<void()> OnClose,TSharedPtr<SWidget> HeaderAccessory,bool bScroll,FMargin SafeInsets,
     const FString& BackLabel,TFunction<void()> OnBack,int32 BodyMotion,TSharedPtr<SScrollBox>* OutScroll)
 {
-    // iOS navigation bar: ‹ Back on the left, accessory and Done on the right,
-    // then the large title. Touch areas are 60 units (44 pt).
-    auto NavText=[](const FString& Label,bool Bold){return Text(Label,Bold?Font::Headline():Font::Body(),Color::Accent());};
+    // Navigation: ‹ back in violet, the accessory, CLOSE; then a serif title over a gold rule.
     auto Nav=SNew(SHorizontalBox);
     if(OnBack)
     {
-        auto Back=SNew(SKitPressable).Radius(10).Filled(false).HitPad(FMargin(0,8))
+        auto Back=SNew(SKitPressable).Radius(0).Filled(false).HitPad(FMargin(0,8))
             [SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(0,0,10,0))[SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,4,2)[Text(TEXT("‹"),FCoreStyle::GetDefaultFontStyle("Regular",30),Color::Accent())]
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[NavText(BackLabel,false)]]];
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,2)[Text(TEXT("‹"),Font::Serif(1,30),Color::Accent())]
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[CapsText(BackLabel,Color::Accent(),11)]]];
         Back->OnTap=OnBack;
         Nav->AddSlot().AutoWidth()[Back];
     }
     Nav->AddSlot().FillWidth(1)[SNullWidget::NullWidget];
     if(HeaderAccessory)Nav->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[HeaderAccessory.ToSharedRef()];
-    auto Done=SNew(SKitPressable).Radius(10).Filled(false).HitPad(FMargin(0,8))
-        [SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(10,0,0,0))[NavText(TEXT("Done"),true)]];
-    Done->OnTap=OnClose;
-    if(OnClose)Nav->AddSlot().AutoWidth()[Done]; // no Done on root screens (the launcher)
+    if(OnClose)
+    {
+        auto Done=SNew(SKitPressable).Radius(0).Filled(false).HitPad(FMargin(0,8))
+            [SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(12,0,0,0))[CapsText(TEXT("Close"),Color::Accent(),11)]];
+        Done->OnTap=OnClose;
+        Nav->AddSlot().AutoWidth()[Done];
+    }
     auto Titles=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Text(Title,Font::LargeTitle(),Color::Label())];
-    if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight().Padding(0,2,0,0)[Text(Subtitle,Font::Subhead(),Color::Secondary())];
+    if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight().Padding(0,2,0,0)[Text(Subtitle,Font::Italic(18),Color::Secondary())];
+    Titles->AddSlot().AutoHeight().Padding(0,10,0,0)[Ornament(120)];
     TSharedRef<SWidget> Content=Body;
     if(bScroll)
     {
@@ -515,17 +647,15 @@ TSharedRef<SWidget> Sheet(const FString& Title,const FString& Subtitle,TSharedRe
         if(OutScroll)*OutScroll=Scroll;
         Content=Scroll;
     }
-    // Pushed pages slide in from the right, popped ones from the left.
     auto Moving=SNew(SKitSlide)[SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Titles]
+        +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Titles]
         +SVerticalBox::Slot().FillHeight(1)[Content]];
     if(BodyMotion)Moving->Play(BodyMotion>0?.35f:-.35f,0,.28f,true);
     auto Main=SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().Padding(16,4,16+SafeInsets.Right,0)[Nav]
-        +SVerticalBox::Slot().FillHeight(1).Padding(18,0,16+SafeInsets.Right,SafeInsets.Bottom)[Moving];
-    // Left-edge handle: a vertical grabber you drag right to dismiss.
-    auto Handle=SNew(SKitSwipe)[SNew(SBox).WidthOverride(22).HAlign(HAlign_Center).VAlign(VAlign_Center)
-        [SNew(SBox).WidthOverride(5).HeightOverride(40)[SNew(SKitBox).Radius(2.5f).Fill(Color::Disabled())]]];
+        +SVerticalBox::Slot().AutoHeight().Padding(18,4,18+SafeInsets.Right,0)[Nav]
+        +SVerticalBox::Slot().FillHeight(1).Padding(22,0,18+SafeInsets.Right,SafeInsets.Bottom)[Moving];
+    // Left edge: a gold hairline you can drag right to dismiss.
+    auto Handle=SNew(SKitSwipe)[SNew(SBox).WidthOverride(18).HAlign(HAlign_Left)[Hairline(Color::Stroke(),1,true)]];
     Handle->OnDismiss=OnClose;
     return SNew(SHorizontalBox)
         +SHorizontalBox::Slot().AutoWidth()[Handle]
@@ -533,9 +663,7 @@ TSharedRef<SWidget> Sheet(const FString& Title,const FString& Subtitle,TSharedRe
 }
 TSharedRef<SWidget> SideSheet(TSharedRef<SWidget> Content,TSharedPtr<SWidget>* OutSlide,bool bPresent)
 {
-    // Runs to the right, top and bottom screen edges: only the left corners are rounded.
-    // A new sheet slides in from the right edge.
-    auto Slide=SNew(SKitSlide)[SNew(SKitBox).Radius(SheetRadius).Corners(FVector4(1,0,0,1)).Fill(Color::MaterialThick()).Edge(Color::Stroke())[Content]];
+    auto Slide=SNew(SKitSlide)[SNew(SKitBox).Radius(0).Fill(Color::MaterialThick())[Content]];
     if(bPresent)Slide->Play(1.f,0,.32f,false);
     if(OutSlide)*OutSlide=Slide;
     return Slide;
@@ -546,35 +674,36 @@ void DismissSideSheet(const TSharedPtr<SWidget>& Slide)
 }
 TSharedRef<SWidget> TextField(const FString& Value,const FString& Hint,TFunction<void(const FString&)> OnChanged,TFunction<void()> OnCommit,bool bSecret,float Height)
 {
+    // Serif text on a gold underline; no box.
     static FEditableTextBoxStyle Style=[](){FEditableTextBoxStyle S=FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
         const FSlateBrush None=*FCoreStyle::Get().GetBrush("NoBrush");S.SetBackgroundImageNormal(None).SetBackgroundImageHovered(None).SetBackgroundImageFocused(None).SetBackgroundImageReadOnly(None);
-        S.SetForegroundColor(FSlateColor(FLinearColor::White));S.SetFocusedForegroundColor(FSlateColor(FLinearColor::White));return S;}();
-    return Material(SNew(SBox).HeightOverride(Height).VAlign(VAlign_Center)[SNew(SEditableTextBox).Style(&Style).Font(Font::Body()).Text(FText::FromString(Value))
+        S.SetForegroundColor(FSlateColor(FLinearColor::White));S.SetFocusedForegroundColor(FSlateColor(FLinearColor::White));
+        S.SetPadding(FMargin(2,0));return S;}();
+    auto Box=SNew(SEditableTextBox).Style(&Style).Font(Font::Serif(0,Height>=52?24.f:21.f)).Text(FText::FromString(Value))
         .ForegroundColor(Color::Label()).IsPassword(bSecret).SelectAllTextWhenFocused(false).HintText(FText::FromString(Hint))
         .OnTextChanged_Lambda([OnChanged](const FText& T){if(OnChanged)OnChanged(T.ToString());})
-        .OnTextCommitted_Lambda([OnCommit](const FText&,ETextCommit::Type Type){if(OnCommit && Type==ETextCommit::OnEnter)OnCommit();})],
-        ControlRadius,FMargin(12,0),false,Color::Fill());
+        .OnTextCommitted_Lambda([OnCommit](const FText&,ETextCommit::Type Type){if(OnCommit && Type==ETextCommit::OnEnter)OnCommit();});
+    TWeakPtr<SEditableTextBox> Weak=Box;
+    return SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Height-6).VAlign(VAlign_Center)[Box]]
+        +SVerticalBox::Slot().AutoHeight()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).Padding(0)
+            .BorderBackgroundColor_Lambda([Weak](){auto P=Weak.Pin();return FSlateColor(P && P->HasKeyboardFocus()?Color::Accent():Color::Gold().CopyWithNewOpacity(.6f));})
+            [SNew(SBox).HeightOverride(ACEMobile::IsDesktopUI()?1.6f:1.3f)]];
 }
 TSharedRef<SWidget> ToolButton(const FString& Glyph,const FString& Help,TFunction<void()> OnClick,float Size,bool bSelected)
 {
-    auto P=SNew(SKitPressable).Radius(Size*.5f).Filled(false)
-        [SNew(SKitBox).Radius(Size*.5f).Fill(bSelected?Color::AccentFill():FLinearColor::Transparent)
-            [SNew(SBox).WidthOverride(Size).HeightOverride(Size).HAlign(HAlign_Center).VAlign(VAlign_Center)
-                [Text(Glyph,Font::Headline(),bSelected?Color::Accent():Color::Label())]]];
+    auto P=SNew(SKitPressable).Radius(0).Filled(false)
+        [SNew(SBox).WidthOverride(Size).HeightOverride(Size).HAlign(HAlign_Center).VAlign(VAlign_Center)
+            [Text(Glyph,Font::Serif(1,24),bSelected?Color::Accent():Color::Label())]];
     P->OnTap=MoveTemp(OnClick);
     if(!Help.IsEmpty())P->SetToolTipText(FText::FromString(KeyGlyphs(Help)));
     return P;
 }
 TSharedRef<SWidget> CloseDot(TFunction<void()> OnClick)
 {
-    // macOS close button: a 14 pt red dot that shows its x under the pointer.
-    auto Holder=MakeShared<TWeakPtr<SKitPressable>>();
-    auto P=SNew(SKitPressable).Radius(14).Filled(false).HitPad(FMargin(4))
-        [SNew(SKitBox).Radius(11).Fill(FLinearColor(FColor(0xFF,0x5F,0x57))).Edge(FLinearColor(0,0,0,.18f))
-            [SNew(SBox).WidthOverride(22).HeightOverride(22).HAlign(HAlign_Center).VAlign(VAlign_Center)
-                [SNew(STextBlock).Text(FText::FromString(TEXT("×"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",13))
-                    .ColorAndOpacity_Lambda([Holder](){auto Pin=Holder->Pin();return FSlateColor(FLinearColor(.30f,0,0,Pin && Pin->IsHovered()?.85f:0.f));})]]];
-    *Holder=P;
+    // "Esc · Close" in small capitals: the codex has no traffic lights.
+    auto P=SNew(SKitPressable).Radius(0).Filled(false).HitPad(FMargin(4))
+        [SNew(SBox).HeightOverride(36).VAlign(VAlign_Center).Padding(FMargin(6,0))[CapsText(TEXT("Esc · Close"),Color::Accent(),11)]];
     P->OnTap=MoveTemp(OnClick);
     P->SetToolTipText(FText::FromString(KeyGlyphs(TEXT("Closes this window  ⌘W"))));
     return P;
@@ -587,8 +716,8 @@ TSharedRef<SWidget> MenuList(const FString& Title,const TArray<FMenuAction>& Act
         FRow R;R.Title=A.Label;R.TitleColor=A.bDestructive?Color::Danger():FLinearColor::Transparent;R.OnTap=A.Run;
         Rows.Add(Row(R));
     }
-    return SNew(SBox).WidthOverride(320)[Material(SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().Padding(16,10,16,4)[Text(Title,Font::Footnote(),Color::Secondary())]
-        +SVerticalBox::Slot().AutoHeight()[Section(FString(),Rows)],CardRadius,FMargin(4),false,Color::MaterialThick())];
+    return SNew(SBox).WidthOverride(340)[Material(SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight().Padding(12,10,12,4)[CapsText(Title,Color::Tertiary(),10)]
+        +SVerticalBox::Slot().AutoHeight()[Section(FString(),Rows)],2,FMargin(6),false,Color::MaterialThick())];
 }
 }

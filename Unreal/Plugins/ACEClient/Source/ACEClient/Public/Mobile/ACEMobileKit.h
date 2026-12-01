@@ -7,7 +7,9 @@
 class UTexture2D;
 
 /**
- * iPhone touch UI kit: iOS-style structure (materials, sheets, grouped lists,
+ * Visual system ("codex", Docs/macOS/DESIGN.md): ink ground, parchment text, AC gold for
+ * ornament, portal violet for anything you can press; serif names and numbers, small-caps labels.
+ * Earlier notes: iPhone touch UI kit: iOS-style structure (materials, sheets, grouped lists,
  * segmented controls, steppers, context menus, haptics) with AC art for item and
  * spell icons and a gold accent. All sizes are in the touch HUD's logical units
  * (540 high). Design: Docs/iOS/DESIGN.md; review: Unreal/Docs/IOS_PORT_REVIEW.md ("Touch interface").
@@ -17,6 +19,10 @@ namespace ACEMobileKit
     // ---- Tokens ----
     namespace Color
     {
+        ACECLIENT_API FLinearColor Ink();            // #07090F ground
+        ACECLIENT_API FLinearColor Parchment();      // #EDE4CF text
+        ACECLIENT_API FLinearColor Gold();           // #C9A24A ornament only: hairlines, diamonds
+        ACECLIENT_API FLinearColor Primary();        // #6F5BEA violet fill of the primary button
         ACECLIENT_API FLinearColor Material();       // dark translucent panel fill
         ACECLIENT_API FLinearColor MaterialThick();  // sheets
         ACECLIENT_API FLinearColor Card();           // opaque grouped-list card
@@ -49,6 +55,11 @@ namespace ACEMobileKit
     }
     namespace Font
     {
+        /** Cormorant Garamond: 0 Medium, 1 SemiBold, 2 Bold, 3 Medium Italic. */
+        ACECLIENT_API FSlateFontInfo Serif(int32 Face, float Size);
+        ACECLIENT_API FSlateFontInfo Italic(float Size);
+        /** Small capitals (bold, tracked); pass upper-case text, or use CapsText(). */
+        ACECLIENT_API FSlateFontInfo Caps(float Size);
         ACECLIENT_API FSlateFontInfo LargeTitle();
         ACECLIENT_API FSlateFontInfo Title();
         ACECLIENT_API FSlateFontInfo Headline();
@@ -60,9 +71,9 @@ namespace ACEMobileKit
         ACECLIENT_API FSlateFontInfo Caption();
     }
     constexpr float RowHeight = 60.f;      // Apple's 44 pt minimum touch target (1 pt = 1.37 units)
-    constexpr float ControlRadius = 10.f;
-    constexpr float CardRadius = 14.f;
-    constexpr float SheetRadius = 18.f;
+    constexpr float ControlRadius = 2.f;
+    constexpr float CardRadius = 2.f;
+    constexpr float SheetRadius = 0.f;
 
     // ---- Feedback ----
     enum class EHaptic : uint8 { Light, Medium, Heavy, Selection, Success, Warning, Error };
@@ -78,6 +89,13 @@ namespace ACEMobileKit
     /** Mac: "tap" and "long-press" in page text become "click" and "right-click" (and keys as above). */
     ACECLIENT_API FString PointerWording(const FString& Value);
     ACECLIENT_API TSharedRef<SWidget> Text(const FString& Value, const FSlateFontInfo& Font, FLinearColor Color, bool bWrap = false);
+    /** A label in small capitals. */
+    ACECLIENT_API TSharedRef<SWidget> CapsText(const FString& Value, FLinearColor Color, float Size = 11.f);
+    /** The codex marker: a square turned 45 degrees. */
+    ACECLIENT_API TSharedRef<SWidget> Diamond(float Size, FLinearColor Color);
+    ACECLIENT_API TSharedRef<SWidget> Hairline(FLinearColor Color, float Thickness = 1.f, bool bVertical = false);
+    /** Gold rule, diamond, short rule (under titles). */
+    ACECLIENT_API TSharedRef<SWidget> Ornament(float Width = 160.f);
     /** Texture icon (DAT item / spell art) with an optional rounded tile behind it. */
     ACECLIENT_API TSharedRef<SWidget> Icon(UTexture2D* Texture, float Size, bool bTile = true);
 

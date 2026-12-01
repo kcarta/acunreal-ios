@@ -24,7 +24,7 @@
 
 namespace
 {
-const FLinearColor MobileControlInk(.018f,.029f,.043f),White(.95f,.96f,.96f),Muted(.65f,.74f,.79f),Accent(.26f,.83f,.76f),MobileControlEdge(.45f,.56f,.60f,.65f);
+const FLinearColor MobileControlInk(.018f,.029f,.043f),White(FColor(0xF6,0xEF,0xDE)),Muted(FColor(0xDC,0xD1,0xB8)),Accent(FColor(0xB4,0xA8,0xFF)),MobileControlEdge(.45f,.56f,.60f,.65f);
 uint32 ModeIcon(int32 Mode)
 {return Mode==2?0x06004CEE:Mode==4?0x06004CF0:Mode==8?0x06004CF2:0x06004CEC;}
 // End-of-retail classic_gameplay / RootGameplay_FloatyVitals_Field:
@@ -203,8 +203,40 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
     {Text(P+FVector2D(1,1.2f),Size,Value,Font,FLinearColor(0,0,0,.85f*Color.A),Center);Text(P,Size,Value,Font,Color,Center);};
     auto Lines=[&](TArray<FVector2D> Points,FLinearColor Color,float Width=2.f)
     {for(auto& P:Points)P*=Scale;FSlateDrawElement::MakeLines(Out,Layer+2,G.ToPaintGeometry(),Points,ESlateDrawEffect::None,Color,true,Width*Scale);};
+    // Codex drawing: flat ink, gold hairlines, diamonds (see Docs/macOS/DESIGN.md).
+    const FLinearColor Ink(FColor(0x07,0x09,0x0F,0x8C)),GoldLine(FColor(0xC9,0xA2,0x4A,0x80)),Gold(FColor(0xC9,0xA2,0x4A)),Red(FColor(0xE0,0x60,0x5A)),Parch(FColor(0xED,0xE4,0xCF));
+    static const FSlateBrush* WhiteBrush=FCoreStyle::Get().GetBrush("WhiteBrush");
+    auto Fill=[&](FVector2D P,FVector2D S,FLinearColor C,int32 L=0){FSlateDrawElement::MakeBox(Out,Layer+L,Geo(P,S),WhiteBrush,ESlateDrawEffect::None,C);};
+    auto Frame=[&](FVector2D P,FVector2D S,FLinearColor C,float T=1.3f)
+    {Fill(P,{S.X,T},C,2);Fill({P.X,P.Y+S.Y-T},{S.X,T},C,2);Fill({P.X,P.Y+T},{T,S.Y-2*T},C,2);Fill({P.X+S.X-T,P.Y+T},{T,S.Y-2*T},C,2);};
+    auto Shape=[&](const TArray<FVector2D>& Pts,FLinearColor C,int32 L=0)
+    {
+        const FSlateRenderTransform& T=G.GetAccumulatedRenderTransform();const FColor Col=C.ToFColor(true);
+        TArray<FSlateVertex> V;TArray<SlateIndex> I;
+        for(const FVector2D& P:Pts)V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(T,FVector2f(P*Scale),FVector2f(.5f,.5f),Col));
+        for(int32 N=1;N+1<Pts.Num();++N){I.Add(0);I.Add(SlateIndex(N));I.Add(SlateIndex(N+1));}
+        FSlateDrawElement::MakeCustomVerts(Out,Layer+L,FSlateApplication::Get().GetRenderer()->GetResourceHandle(*WhiteBrush),V,I,nullptr,0,0);
+    };
+    auto RingPts=[&](FVector2D C,float R,int32 N=64){TArray<FVector2D> P;for(int32 K=0;K<=N;++K){const float A=2*PI*K/N;P.Add(C+FVector2D(FMath::Cos(A),FMath::Sin(A))*R);}return P;};
+    auto Disc=[&](FVector2D C,float R,FLinearColor Col,int32 L=0){auto P=RingPts(C,R,FMath::Clamp(int32(R),12,64));P.Pop();Shape(P,Col,L);};
+    auto Dia=[&](FVector2D C,float H){return TArray<FVector2D>{C+FVector2D(0,-H),C+FVector2D(H,0),C+FVector2D(0,H),C+FVector2D(-H,0)};};
+    auto DiaEdge=[&](FVector2D C,float H,FLinearColor Col,float W){TArray<FVector2D> P=Dia(C,H);const FVector2D Close=P[0];P.Add(Close);Lines(P,Col,W);};
+    // Serif and small-caps text with a shadow, for names and labels over the world.
+    auto Styled=[&](FVector2D P,FVector2D Size,const FString& Value,bool bSerif,float Font,FLinearColor Color,bool Center)
+    {
+        if(Value.IsEmpty())return;
+        FSlateFontInfo Info=bSerif?ACEMobileKit::Font::Serif(1,Font*Scale):FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(1,FMath::RoundToInt(Font*Scale)));
+        if(!bSerif)Info.LetterSpacing=160;
+        FString D=bSerif?Value:Value.ToUpper();
+        auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+        FVector2D E=Measure->Measure(D,Info)/Scale;
+        while(E.X>Size.X && D.Len()>3){D.LeftChopInline(D.EndsWith(TEXT("…"))?2:1);D+=TEXT("…");E=Measure->Measure(D,Info)/Scale;}
+        const FVector2D Off(Center?(Size.X-E.X)*.5:0,(Size.Y-E.Y)*.5);
+        FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off+FVector2D(.8f,1.4f),{1,1}),D,Info,ESlateDrawEffect::None,FLinearColor(0,0,0,.9f*Color.A));
+        FSlateDrawElement::MakeText(Out,Layer+3,Geo(P+Off,{1,1}),D,Info,ESlateDrawEffect::None,Color);
+    };
     auto Key=[&](FVector2D P,FVector2D S,const FString& Label,bool Active=false)
-    {Round(P,S,Active?FLinearColor(.04f,.19f,.20f,.95f):FLinearColor(.018f,.029f,.043f,.92f),12,Active?Accent:MobileControlEdge);Text(P+FVector2D(6,0),S-FVector2D(12,0),Label);};
+    {Fill(P,S,Active?FLinearColor(FColor(0x6F,0x5B,0xEA,0x60)):FLinearColor(FColor(0x07,0x09,0x0F,0xEB)));Frame(P,S,Active?Accent:GoldLine);Styled(P+FVector2D(6,0),S-FVector2D(12,0),Label,false,12,White,true);};
     auto Visual=[&](FName Name,FVector2D P,FVector2D Size)
     {
         if(const auto* V=ActionVisuals.Find(Name))
@@ -220,26 +252,24 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
     {
         const auto& V=Client->GetPlayerVitalsView();
         const int32 Current[]={V.Health,V.Stamina,V.Mana},Max[]={V.MaxHealth,V.MaxStamina,V.MaxMana};
-        // Vitals capsule (iOS-style material): three thin bars with numbers.
+        // Vitals: no capsule; three thin bars with serif numbers and an XP hairline.
         {
             const FVector2D VP(12,HudTop),VS(336,40);
-            Round(VP,VS,HudFill,14,ACEMobileKit::Color::Stroke(),.75f);
-            const FLinearColor Colors[]={FLinearColor(FColor(0xE5,0x48,0x4D)),FLinearColor(FColor(0xF2,0xC1,0x4E)),FLinearColor(FColor(0x4C,0x9A,0xFF))};
+            const FLinearColor Colors[]={Red,FLinearColor(FColor(0xE8,0xB3,0x5A)),FLinearColor(FColor(0x6F,0xA3,0xF2))};
             for(int32 I=0;I<3;++I)
             {
-                const float X=VP.X+14+I*108,Frac=FMath::Clamp(float(Current[I])/FMath::Max(1,Max[I]),0.f,1.f);
-                Text({X,VP.Y+3},{96,16},FString::Printf(TEXT("%d / %d"),Current[I],Max[I]),12,White,false);
-                Round({X,VP.Y+22},{92,6},FLinearColor(1,1,1,.16f),3,FLinearColor::Transparent,0);
-                if(Frac>0)Round({X,VP.Y+22},{92*Frac,6},Colors[I],3,FLinearColor::Transparent,0);
+                const float X=VP.X+4+I*110,Frac=FMath::Clamp(float(Current[I])/FMath::Max(1,Max[I]),0.f,1.f);
+                Styled({X,VP.Y},{100,20},FString::Printf(TEXT("%d / %d"),Current[I],Max[I]),true,15,White,false);
+                Fill({X,VP.Y+23},{96,4},FLinearColor(FColor(0xED,0xE4,0xCF,0x30)));
+                if(Frac>0)Fill({X,VP.Y+23},{96*Frac,4},Colors[I],1);
             }
-            // Level progress: a thin gold line along the bottom of the capsule.
             if(auto* Dat=GetGameInstance()?GetGameInstance()->GetSubsystem<UACEDatSubsystem>():nullptr)
             {
                 int64 Need=0;float Progress=0;
                 if(Dat->TryGetXpToNextLevel(V.TotalExperience,V.Level,Need,&Progress))
                 {
-                    Round({VP.X+14,VP.Y+VS.Y-7},{VS.X-28,2},FLinearColor(1,1,1,.12f),1,FLinearColor::Transparent,0);
-                    Round({VP.X+14,VP.Y+VS.Y-7},{(VS.X-28)*FMath::Clamp(Progress,0.f,1.f),2},ACEMobileKit::Color::Accent(),1,FLinearColor::Transparent,0);
+                    Fill({VP.X+4,VP.Y+VS.Y-5},{316,2},FLinearColor(FColor(0xED,0xE4,0xCF,0x26)));
+                    Fill({VP.X+4,VP.Y+VS.Y-5},{316*FMath::Clamp(Progress,0.f,1.f),2},Gold,1);
                 }
             }
         }
@@ -256,17 +286,16 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             if(AnimTargetGuid!=Selected.Guid){AnimTargetGuid=Selected.Guid;AnimTargetAt=Now;}
             const float T=FMath::Clamp(float(Now-AnimTargetAt)/.22f,0.f,1.f),Ease=1-FMath::Pow(1-T,3);
             const float Slide=(1-Ease)*28*AnimTargetDir,Alpha=.25f+.75f*Ease;
-            Round({Bar.Left,Bar.Top},Bar.GetSize(),HudFill,16,ACEMobileKit::Color::Stroke(),.75f);
             const float W=Bar.GetSize().X-2*TargetArrowWidth-8;
             const float X0=Bar.Left+TargetArrowWidth+4+Slide;
-            Text({X0,Bar.Top+6},{W,22},Selected.Name,15,White.CopyWithNewOpacity(Alpha),true);
+            Styled({X0,Bar.Top+2},{W,28},Selected.Name,true,20,White.CopyWithNewOpacity(Alpha),true);
             if(Selected.bShowHealth)
             {
                 const float H=FMath::Clamp(Selected.HealthFraction,0.f,1.f);
-                Round({X0+8,Bar.Bottom-15},{W-16,6},FLinearColor(1,1,1,.16f*Alpha),3,FLinearColor::Transparent,0);
-                Round({X0+8,Bar.Bottom-15},{(W-16)*H,6},FLinearColor(FColor(0xFF,0x45,0x3A)).CopyWithNewOpacity(Alpha),3,FLinearColor::Transparent,0);
+                Fill({X0+20,Bar.Bottom-12},{W-40,3},FLinearColor(FColor(0xED,0xE4,0xCF,0x30)).CopyWithNewOpacity(.19f*Alpha));
+                Fill({X0+20,Bar.Bottom-12},{(W-40)*H,3},Red.CopyWithNewOpacity(Alpha),1);
             }
-            else Text({X0,Bar.Bottom-22},{W,16},TEXT("Tap for details"),11,Muted.CopyWithNewOpacity(Alpha),true);
+            else Styled({X0,Bar.Bottom-22},{W,16},TEXT("Tap for details"),false,10,Muted.CopyWithNewOpacity(Alpha),true);
             // Chevron buttons at both ends.
             for(int32 Side:{-1,1})
             {
@@ -284,7 +313,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             if(!Recent.IsEmpty())
             {
                 const float Newest=float(Now-Recent.Last()->Time),BoxAlpha=Newest<8?1.f:float(1-(Newest-8)/2);
-                Round({Box.Left,Box.Top},{Box.GetSize().X,8+22.f*Recent.Num()},FLinearColor(0,0,0,.35f*BoxAlpha),12,FLinearColor::Transparent,0);
+                Fill({Box.Left,Box.Top},{Box.GetSize().X,8+22.f*Recent.Num()},FLinearColor(FColor(0x07,0x09,0x0F,0x40)).CopyWithNewOpacity(.25f*BoxAlpha));
                 for(int32 I=0;I<Recent.Num();++I)
                 {
                     const float Age=float(Now-Recent[I]->Time),Alpha=Age<8?1.f:float(1-(Age-8)/2);
@@ -295,9 +324,10 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         // Radar (top right): heading up, 75 units outdoors / 25 indoors like retail.
         {
             const FVector2D RC=RadarCenter();const float RR=RadarRadius();
-            Round(RC-FVector2D(RR,RR),{RR*2,RR*2},HudFill.CopyWithNewOpacity(.6f),RR,ACEMobileKit::Color::Stroke(),.75f);
-            Lines({RC-FVector2D(0,RR-4),RC+FVector2D(0,RR-4)},MobileControlEdge.CopyWithNewOpacity(.3f),1);
-            Lines({RC-FVector2D(RR-4,0),RC+FVector2D(RR-4,0)},MobileControlEdge.CopyWithNewOpacity(.3f),1);
+            Disc(RC,RR,FLinearColor(FColor(0x07,0x09,0x0F,0x73)));
+            Lines(RingPts(RC,RR),GoldLine,1.5f);
+            Lines({RC-FVector2D(0,RR-4),RC+FVector2D(0,RR-4)},FLinearColor(FColor(0xED,0xE4,0xCF,0x18)),1);
+            Lines({RC-FVector2D(RR-4,0),RC+FVector2D(RR-4,0)},FLinearColor(FColor(0xED,0xE4,0xCF,0x18)),1);
             RadarBlips.Reset();
             FACEPosition Me;
             if(PC && !PC->TryGetLocallyPredictedPosition(Me))Me=Client->GetPlayerPosition();
@@ -321,24 +351,24 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                     if(FMath::Abs(O.Position.Location.Z-Me.Location.Z)>=5)Color=Color*.65f;
                     Color.A=1;
                     const float Dot=RR>100?5.f:3.5f;
-                    Round(P-FVector2D(Dot,Dot),{Dot*2,Dot*2},Color,Dot,FLinearColor::Transparent,0);
-                    if(O.Guid==Selected.Guid)Round(P-FVector2D(Dot+4,Dot+4),{Dot*2+8,Dot*2+8},FLinearColor::Transparent,Dot+4,White,1.5f);
+                    Disc(P,Dot,Color,1);
+                    if(O.Guid==Selected.Guid)Lines(RingPts(P,Dot+4,20),White,1.5f);
                     RadarBlips.Add({O.Guid,P});
                 }
             }
             // You: a small arrow pointing up (the way you face).
-            Lines({RC+FVector2D(-5,5),RC+FVector2D(0,-7),RC+FVector2D(5,5)},FLinearColor(0,1,0),2);
+            Shape({RC+FVector2D(0,-8),RC+FVector2D(6,7),RC+FVector2D(0,3),RC+FVector2D(-6,7)},FLinearColor(FColor(0x7B,0xE0,0xA0)),2);
         }
         // Header: round icon buttons (Text, Bag, Menu) in the top-right corner.
         for(int32 I=0;I<Header.Num();++I)
         {
             const FVector2D P(HeaderLeft+HeaderPitch*I,HudTop);const FVector2D Size(HeaderSize,HeaderSize);
-            Round(P,Size,HudFill,HeaderSize*.5f,ACEMobileKit::Color::Stroke(),.75f);
-            if(Header[I]=="Plugins")for(int32 X=0;X<2;++X)for(int32 Y=0;Y<2;++Y)Round(P+FVector2D(18+9*X,18+9*Y),{7,7},FLinearColor(.15f,.42f,.42f),2,Accent);
+            Disc(P+Size*.5f,HeaderSize*.5f,FLinearColor(FColor(0x07,0x09,0x0F,0x66)));
+            if(Header[I]=="Plugins")for(int32 X=0;X<2;++X)for(int32 Y=0;Y<2;++Y)Frame(P+FVector2D(18+9*X,18+9*Y),{7,7},White,1.3f);
             else if(Header[I]=="Menu")for(int32 Y=0;Y<3;++Y)Lines({P+FVector2D(16,19+7*Y),P+FVector2D(36,19+7*Y)},White,2.2f);
             else Visual(Header[I],P+FVector2D(11,11),{30,30});
             if(Header[I]=="Chat" && UnreadTells>0)
-            {Round(P+FVector2D(26,-3),{18,18},ACEMobileKit::Color::Danger(),9,FLinearColor::Transparent,0);Text(P+FVector2D(26,-3),{18,18},FString::FromInt(FMath::Min(UnreadTells,9)),11);}
+            {Disc(P+FVector2D(35,6),9,Red,1);Text(P+FVector2D(26,-3),{18,18},FString::FromInt(FMath::Min(UnreadTells,9)),11);}
         }
     }
     if(bWheel)
@@ -374,8 +404,8 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         const float PageEase=1-FMath::Pow(1-PageT,3);
         const FVector2D Center=C.Position*ViewSize+FVector2D((1-PageEase)*60*HotkeyPageDir,0),P=Center-FVector2D(C.Size/2,C.Size/2);
         const bool Held=Algo::AnyOf(Fingers,[I](const auto& F){return F.Value.Control==I;});
-        const FLinearColor Border=bEditing && I==SelectedControl?White:Held?ACEMobileKit::Color::Accent():ACEMobileKit::Color::Stroke();
-        const FLinearColor Fill=Held?FLinearColor(.24f,.19f,.08f,.92f):HudFill.CopyWithNewOpacity(FMath::Min(.9f,Settings->ControlOpacity));
+        const FLinearColor Border=bEditing && I==SelectedControl?White:Held?Accent:FLinearColor(FColor(0xED,0xE4,0xCF,0xA0));
+        const FLinearColor ControlFill=Held?FLinearColor(FColor(0x6F,0x5B,0xEA,0x60)):Ink.CopyWithNewOpacity(FMath::Min(.9f,Settings->ControlOpacity));
         if(C.Id=="Turn")
         {
             for(int32 Side:{-1,1})
@@ -384,9 +414,9 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 const auto Rect=ACEMobile::TurnKeyRect(C.Size,Side);const auto Content=ACEMobile::ButtonContent(Rect.GetSize());
                 const FVector2D KeyP=Center+FVector2D(Rect.Left,Rect.Top),Aim=KeyP+FVector2D(Content.Icon.GetCenter());
                 const float S=Rect.GetSize().Y/64.f;
-                Round(KeyP,Rect.GetSize(),Active?FLinearColor(.04f,.17f,.20f,.95f):Fill,Content.Radius,Active?Accent:Border,Content.Border*(Active?1.6f:1.f));
+                Fill(KeyP,Rect.GetSize(),Active?FLinearColor(FColor(0x6F,0x5B,0xEA,0x60)):Ink);Frame(KeyP,Rect.GetSize(),Active?Accent:Border,Active?2.f:1.3f);
                 Lines({Aim+FVector2D(-Side*6,-10)*S,Aim+FVector2D(Side*6,0)*S,Aim+FVector2D(-Side*6,10)*S},White,2.5f*S);
-                Text(KeyP+FVector2D(Content.Label.Left,Content.Label.Top),Content.Label.GetSize(),TEXT("Turn"),Content.Font,Muted,true,true);
+                Styled(KeyP+FVector2D(Content.Label.Left,Content.Label.Top),Content.Label.GetSize(),TEXT("Turn"),false,Content.Font*.8f,White,true);
             }
             continue;
         }
@@ -400,9 +430,10 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {
                 const FVector2D Delta=(Stick->Point-Stick->Start).GetClampedToMaxSize(Radius);
                 float F=0,T=0;bool Run=true;const bool Moving=ACEMobile::JoystickMovement(Stick->Point-Stick->Start,Radius,F,T,Run);
-                Round(Stick->Start-FVector2D(Radius,Radius),{C.Size,C.Size},FLinearColor(.018f,.029f,.043f,.35f),Radius,Moving?Accent:MobileControlEdge,1.5f);
-                Circle(Stick->Start,Radius*.6f,MobileControlEdge.CopyWithNewOpacity(.5f),1);
-                Round(Stick->Start+Delta-FVector2D(28,28),{56,56},FLinearColor(1,1,1,.75f),28,Accent,2);
+                Disc(Stick->Start,Radius,FLinearColor(FColor(0x07,0x09,0x0F,0x40)));
+                Lines(RingPts(Stick->Start,Radius),Moving?Accent:Parch.CopyWithNewOpacity(.6f),1.5f);
+                Lines(RingPts(Stick->Start,Radius*.6f),Parch.CopyWithNewOpacity(.25f),1);
+                Disc(Stick->Start+Delta,26,Parch.CopyWithNewOpacity(.85f),1);
                 Text(Stick->Start+Delta-FVector2D(28,28),{56,56},!Moving?FString():Run?TEXT("Run"):TEXT("Walk"),12,FLinearColor(.08f,.08f,.1f));
                 if(AutoRunHoldStart>0)
                     Circle(Stick->Start,Radius+6,Accent,3,FMath::Clamp(float(FPlatformTime::Seconds()-AutoRunHoldStart),0.f,1.f));
@@ -411,8 +442,11 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {
                 const float Alpha=bEditing?1.f:.7f;
                 // A dark disc so the ring reads on bright floors; a light knob at rest.
-                Round(P,{C.Size,C.Size},FLinearColor(0,0,0,.2f*Alpha),Radius,bEditing && I==SelectedControl?White:FLinearColor(1,1,1,.35f*Alpha),1.5f);
-                Round(Center-FVector2D(28,28),{56,56},FLinearColor(1,1,1,.6f*Alpha),28,FLinearColor::Transparent,0);
+                // Hairline rings and a parchment knob at rest.
+                Disc(Center,Radius,FLinearColor(FColor(0x07,0x09,0x0F,0x33)).CopyWithNewOpacity(.2f*Alpha));
+                Lines(RingPts(Center,Radius),bEditing && I==SelectedControl?White:Parch.CopyWithNewOpacity(.55f*Alpha),1.5f);
+                Lines(RingPts(Center,Radius*.62f),Parch.CopyWithNewOpacity(.22f*Alpha),1);
+                Disc(Center,22,Parch.CopyWithNewOpacity(.7f*Alpha),1);
                 if(bAutoRunLocked)
                 {
                     Circle(Center,Radius+6,Accent,3);
@@ -424,8 +458,18 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         // Round frosted buttons (hotkeys: rounded squares); icon above a small label.
         const bool Square=C.Action.ToString().StartsWith(TEXT("Hotkey "));
         const float S=C.Size/64.f;
-        Round(P,{C.Size,C.Size},Fill,Square?14*S:C.Size*.5f,Border,Held?1.6f:.75f);
         const auto* V=ActionVisuals.Find(C.Action);
+        if(Square){Fill(P,{C.Size,C.Size},ControlFill);Frame(P,{C.Size,C.Size},Held?Accent:bEditing && I==SelectedControl?White:GoldLine,Held?2.f:1.3f);}
+        else
+        {
+            // Actions are diamonds: Use violet, Attack red, War / Peace gold (red at war).
+            const bool Combat=C.Action=="Combat",Attack=C.Action=="Attack",Use=C.Action=="Use";
+            const auto* Bd=PC?PC->GetActionDeckBinder():nullptr;const bool War=Bd && Bd->CombatMode!=1;
+            const FLinearColor Edge=Held?Accent:bEditing && I==SelectedControl?White:Attack?Red:Use?Accent:Combat?(War?Red:Gold):Border;
+            const FLinearColor DiaFill=Held?FLinearColor(FColor(0x6F,0x5B,0xEA,0x70)):Attack?Red.CopyWithNewOpacity(.28f):Use?FLinearColor(FColor(0x6F,0x5B,0xEA,0x50)):ControlFill;
+            Shape(Dia(Center,C.Size*.5f),DiaFill);
+            DiaEdge(Center,C.Size*.5f,Edge,Held?2.f:1.5f);
+        }
         // Big buttons (Use / Attack) and hotkeys keep a label; the ring buttons are icon-only.
         const bool Labelled=Square || C.Size>=90;
         const FVector2D IconSize=Labelled?FVector2D(C.Size*.46f,C.Size*.46f):FVector2D(C.Size*.58f,C.Size*.58f);
@@ -434,7 +478,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         {
             if(C.Action=="Next target" || C.Action=="Previous target")
             {
-                Round(Aim-FVector2D(8,8)*S,FVector2D(16,16)*S,FLinearColor::Transparent,8*S,White,1.5f*S);
+                Lines(RingPts(Aim,8*S,24),White,1.5f*S);
                 for(FVector2D D:{FVector2D(1,0),FVector2D(0,1)})Lines({Aim-D*14*S,Aim-D*6*S},White,1.5f*S),Lines({Aim+D*6*S,Aim+D*14*S},White,1.5f*S);
             }
             else if(C.Action=="Cancel")
@@ -443,14 +487,14 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {for(int32 K=0;K<3;++K)Lines({Aim+FVector2D(-10,-8+K*8)*S,Aim+FVector2D(10,-8+K*8)*S},Muted,1.5f*S);}
             else Text(IconP,IconSize,TEXT("+"),FMath::RoundToInt(22*S),Muted);
         }
-        if(Labelled)Text(P+FVector2D(C.Size*.06f,C.Size*.6f),FVector2D(C.Size*.88f,C.Size*.28f),V?V->Label:C.Action.ToString(),Square?11.f:FMath::Max(12.f,13.f*S*.75f),V && !V->Available?Muted:White,true,true);
+        if(Labelled)Styled(P+FVector2D(C.Size*.12f,C.Size*.6f),FVector2D(C.Size*.76f,C.Size*.24f),V?V->Label:C.Action.ToString(),false,Square?10.f:FMath::Max(11.f,11.f*S*.75f),White,true);
         if(V && !V->Badge.IsEmpty())Text(IconP,{IconSize.X,12*S},V->Badge,FMath::RoundToInt(10*S),White,false);
         // Attack power fills a ring inside the Attack button while it is held.
         if(C.Action=="Attack" && Held)if(const auto* B=PC?PC->GetActionDeckBinder():nullptr)if(B->bCombatPowerCharging)
             Circle(Center,C.Size*.5f-8,FLinearColor(1,.75f,.2f),5,FMath::Clamp(B->CombatPowerOrAccuracy,.02f,1.f));
         // Height: three marks show the chosen attack height.
         if(C.Action=="Height")if(const auto* B=PC?PC->GetActionDeckBinder():nullptr)
-            for(int32 K=0;K<3;++K)Round(P+FVector2D(C.Size-12,8+K*10)*1.f,{6,6},uint32(K+1)==B->CombatAttackHeight?Accent:MobileControlEdge,3,FLinearColor::Transparent,0);
+            for(int32 K=0;K<3;++K)Shape(Dia(Center+FVector2D(C.Size*.3f,-10+K*10),3.5f),uint32(K+1)==B->CombatAttackHeight?Accent:Parch.CopyWithNewOpacity(.4f),2);
         // Jump charge fills a ring around the Jump button.
         if(C.Action=="Jump" && PC && PC->IsChargingJump() && !IsBlockingMovement())
             Circle(Center,C.Size*.5f+5,Accent,4,FMath::Max(.02f,PC->GetJumpChargeFraction()));
@@ -465,11 +509,11 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             {
                 const FSlateRect R=SpellRowRect(K);
                 const bool Chosen=Row[K]==SelectedSpell;
-                Round({R.Left,R.Top},R.GetSize(),FLinearColor(.018f,.029f,.043f,.9f),10,Chosen?Accent:MobileControlEdge,Chosen?2.f:1.f);
+                Fill({R.Left,R.Top},R.GetSize(),Ink);Frame({R.Left,R.Top},R.GetSize(),Chosen?Gold:GoldLine,Chosen?2.f:1.3f);
                 if(const auto* Icon=SpellIcons.FindRef(Row[K]).Get())ImageInBox({R.Left+5,R.Top+5},R.GetSize()-FVector2D(10,10),const_cast<UTexture2D*>(Icon));
             }
-            if(Row.IsEmpty())Text({SpellRowRect(0).Left,SpellRowRect(0).Top},{300,52},TEXT("Spell tab is empty"),14,Muted,false);
-            else Text({SpellRowRect(0).Left,SpellRowRect(0).Top-20},{300,18},FString::Printf(TEXT("Tab %d — swipe for more"),Client->GetActiveSpellBar()+1),12,Muted,false);
+            if(Row.IsEmpty())Text({SpellRowRect(0).Left,SpellRowRect(0).Top},{300,52},TEXT("Spell tab is empty"),14,White,false);
+            else Text({SpellRowRect(0).Left,SpellRowRect(0).Top-20},{300,18},FString::Printf(TEXT("Tab %d — swipe for more"),Client->GetActiveSpellBar()+1),12,White,false);
         }
         // After a page change the page name shows above the row for a moment.
         if(Settings && FPlatformTime::Seconds()-HotkeyPagedAt<1.4)
@@ -478,8 +522,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 {
                     const float Age=float(FPlatformTime::Seconds()-HotkeyPagedAt),A=Age<1.1f?1.f:1-(Age-1.1f)/.3f;
                     const float Mid=float((First->Position.X+Last->Position.X)*.5*ViewSize.X),Y=float(First->Position.Y*ViewSize.Y)-First->Size*.5f-36;
-                    Round({Mid-90,Y},{180,28},HudFill.CopyWithNewOpacity(HudFill.A*A),14,ACEMobileKit::Color::Stroke().CopyWithNewOpacity(.12f*A),.75f);
-                    Text({Mid-90,Y},{180,28},Settings->ActiveHotkeys().Name,13,White.CopyWithNewOpacity(A));
+                    Styled({Mid-90,Y},{180,28},Settings->ActiveHotkeys().Name,false,11,White.CopyWithNewOpacity(A),true);
                 }
         // Hotkey pages: dots under the row (swipe the row to change page).
         if(Settings && Settings->HotkeySets.Num()>1)
@@ -493,7 +536,7 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 for(int32 K=0;K<N;++K)
                 {
                     const bool On=K==Settings->ActiveHotkeySet;
-                    Round({Mid+(K-(N-1)*.5f)*14-3,Y-3},{6,6},On?White:FLinearColor(1,1,1,.35f),3,FLinearColor::Transparent,0);
+                    Shape(Dia({Mid+(K-(N-1)*.5f)*14,Y},3.5f),On?Gold:Parch.CopyWithNewOpacity(.45f),2);
                 }
             }
         }
@@ -501,12 +544,12 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
         if(IsLowHealth())
         {
             const float Pulse=.35f+.2f*FMath::Sin(float(FPlatformTime::Seconds())*6.f);
-            const FLinearColor Red(.9f,.05f,.03f,Pulse);const float E=14;
-            Round({0,0},{float(ViewSize.X),E},Red,0,FLinearColor::Transparent,0);Round({0,float(ViewSize.Y)-E},{float(ViewSize.X),E},Red,0,FLinearColor::Transparent,0);
-            Round({0,0},{E,float(ViewSize.Y)},Red,0,FLinearColor::Transparent,0);Round({float(ViewSize.X)-E,0},{E,float(ViewSize.Y)},Red,0,FLinearColor::Transparent,0);
+            const FLinearColor Edge(.88f,.25f,.22f,Pulse);const float E=10;
+            Fill({0,0},{float(ViewSize.X),E},Edge);Fill({0,float(ViewSize.Y)-E},{float(ViewSize.X),E},Edge);
+            Fill({0,0},{E,float(ViewSize.Y)},Edge);Fill({float(ViewSize.X)-E,0},{E,float(ViewSize.Y)},Edge);
             const FSlateRect H=HealChipRect();
-            Round({H.Left,H.Top},H.GetSize(),FLinearColor(.45f,.05f,.04f,.95f),8,FLinearColor(1,.5f,.4f),1.5f);
-            Text({H.Left,H.Top},H.GetSize(),TEXT("Heal"),15);
+            Fill({H.Left,H.Top},H.GetSize(),FLinearColor(FColor(0x5A,0x12,0x10,0xF0)));Frame({H.Left,H.Top},H.GetSize(),FLinearColor(FColor(0xE0,0x60,0x5A)),1.5f);
+            Styled({H.Left,H.Top},H.GetSize(),TEXT("Heal"),false,12,White,true);
         }
         // Buff strip under the vitals: the six buffs that run out soonest. Under a
         // minute they pulse. Tap it for the Buffs sheet.
@@ -519,15 +562,14 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                 const FVector2D BP(R.Left+K*30,R.Top);
                 const float Left=float(Strip[K].Value);
                 const float Pulse=Left<60?.55f+.45f*FMath::Abs(FMath::Sin(float(Now)*4.f)):1.f;
-                Round(BP,{26,26},FLinearColor(0,0,0,.45f),6,Left<60?ACEMobileKit::Color::Warning():FLinearColor::Transparent,Left<60?1.5f:0);
+                Fill(BP,{26,26},Ink);Frame(BP,{26,26},Left<60?ACEMobileKit::Color::Warning():GoldLine,Left<60?1.5f:1.f);
                 if(const auto* Icon=SpellIcons.FindRef(Strip[K].Key).Get())ImageInBox(BP+FVector2D(1,1),{24,24},const_cast<UTexture2D*>(Icon),Pulse);
             }
         }
         if(!BuffQueue.IsEmpty() || (BuffTotal>0 && FPlatformTime::Seconds()<NextBuffAt))
         {
             const float W=360;const FVector2D P0((ViewSize.X-W)/2,ViewSize.Y-38);
-            Round(P0,{W,30},FLinearColor(.02f,.04f,.05f,.9f),10,Accent,1);
-            Text(P0,{W,30},FString::Printf(TEXT("Buffing %d / %d — move to stop"),BuffTotal-BuffQueue.Num(),BuffTotal),14);
+            Styled(P0,{W,30},FString::Printf(TEXT("Buffing %d of %d · move to stop"),BuffTotal-BuffQueue.Num(),BuffTotal),false,11,Gold,true);
         }
     }
     // Tap feedback: a short expanding ring where the finger touched the world.

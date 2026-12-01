@@ -77,6 +77,8 @@ public:
     bool WantsLauncher() const;
     /** Esc / Android Back inside character creation: back to the character list. True = handled. */
     bool LeaveCreator();
+    /** Creator: over-allocation on or off (remembered); off brings the choices back within the limits. */
+    void ToggleOverallocation();
     virtual TSharedRef<SWidget> RebuildWidget() override;
     virtual void ReleaseSlateResources(bool Children) override;
     virtual void NativeDestruct() override;
@@ -251,6 +253,7 @@ private:
     FSlateRect DesktopHeightRect(int32 Index) const;
     FSlateRect DesktopBuffRect(int32 Index) const;
     FSlateRect DesktopChatRect() const;
+    FSlateRect DesktopPromptRect() const;
     FString DesktopSlotKey(int32 Index) const;
     FString DesktopHelp(FName Name,int32 Slot) const;
     void DesktopClick(FName Name,int32 Slot);
@@ -397,6 +400,9 @@ private:
     // Animations drawn by Paint: a new target slides in; the hotbar slides between pages.
     mutable int32 AnimTargetGuid=0;
     mutable double AnimTargetAt=-100;
+    // Mac HUD: where the last paint put the target's [ ] and the context prompt (hit testing).
+    mutable FSlateRect DesktopTargetPrevRect,DesktopTargetNextRect,DesktopPromptHit;
+    mutable FString DesktopPromptText;
     float AnimTargetDir=1.f;
     double HotkeyPagedAt=-100;
     float HotkeyPageDir=1.f;

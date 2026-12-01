@@ -276,12 +276,15 @@ void UACEMobileWidget::RebuildDesktopLog()
         const FSlateBrush None=*FCoreStyle::Get().GetBrush("NoBrush");S.SetBackgroundImageNormal(None).SetBackgroundImageHovered(None).SetBackgroundImageFocused(None).SetBackgroundImageReadOnly(None);
         S.SetForegroundColor(FSlateColor(K::Color::Label()));S.SetFocusedForegroundColor(FSlateColor(K::Color::Label()));return S;}();
     const FString Key=BindingLabelForChat();
-    auto Entry=K::Material(SNew(SBox).HeightOverride(44).VAlign(VAlign_Center)[SAssignNew(LogEntry,SEditableTextBox).Style(&EntryStyle)
-            .Font(K::Font::Callout()).Text(FText::FromString(LogDraft))
+    auto Field=SNew(SBox).HeightOverride(44).VAlign(VAlign_Center)[SAssignNew(LogEntry,SEditableTextBox).Style(&EntryStyle)
+            .Font(K::Font::Callout()).Text(FText::FromString(LogDraft)).Padding(FMargin(0))
             .HintText(FText::FromString(LogTab==4?TEXT("Message to your fellowship"):LogTab==5?TEXT("Message to your allegiance"):FString::Printf(TEXT("Press %s to talk, /tell name, msg, or @command"),*Key)))
             .OnTextChanged_Lambda([this](const FText& T){LogDraft=T.ToString();})
-            .OnTextCommitted_Lambda([this](const FText&,ETextCommit::Type Type){if(Type==ETextCommit::OnEnter)SendLogEntry();})],
-        12,FMargin(12,0),false,FLinearColor(0,0,0,.35f));
+            .OnTextCommitted_Lambda([this](const FText&,ETextCommit::Type Type){if(Type==ETextCommit::OnEnter)SendLogEntry();})];
+    // The entry is a line to write on: a hairline that turns violet while you type.
+    auto Entry=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Field]
+        +SVerticalBox::Slot().AutoHeight()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).Padding(0)
+            .BorderBackgroundColor_Lambda([this](){return FSlateColor(LogEntry && LogEntry->HasKeyboardFocus()?K::Color::Accent():K::Color::Parchment().CopyWithNewOpacity(.25f));})[SNew(SBox).HeightOverride(1.6f)]];
     auto Body=SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight()[Tabs]
         +SVerticalBox::Slot().FillHeight(1).Padding(2,4)[SAssignNew(LogScroll,SScrollBox).ScrollBarThickness(FVector2D(5,5))
@@ -292,8 +295,8 @@ void UACEMobileWidget::RebuildDesktopLog()
             [SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible)
                 +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(R.Left,R.Top,0,0)
                 [SNew(SBox).WidthOverride(R.GetSize().X).HeightOverride(R.GetSize().Y)[SNew(STouchBlocker)
-                    // HUD glass: translucent so the world shows through, like a retail chat window.
-                    [K::Material(Body,22,FMargin(8),false,FLinearColor(FColor(0x1E,0x1E,0x1E,0xA8)))]]]]]);
+                    // No panel: the lines float over the world with shadows, under a faint ink wash.
+                    [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(FColor(0x07,0x09,0x0F,0x30))).Padding(FMargin(10,6))[Body]]]]]]);
     LogHost->SetVisibility(EVisibility::SelfHitTestInvisible);
     bLogDirty=true;RefreshLogLines();
 }

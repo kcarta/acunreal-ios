@@ -50,6 +50,14 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - `ACE.Mobile.Desktop.KeyLabels`: modifier spelling and click wording.
   - `ACE.Mobile.Desktop.HUDLayout`: HUD groups stay on screen and apart at 1280x720, 1470x956, 1920x1080, 1024x768 and 640x360 pt.
 
+- **Codex interface** (third round, 2026-12-01): a new visual system for the Mac and the iPhone, from the interface concept. See `Docs/macOS/DESIGN.md`, "Colour and type", "HUD" and "Launcher and character creation".
+  - Kit (`ACEMobileKit.cpp/.h`): ink, parchment, gold ornament, violet for interaction; serif (bundled Cormorant Garamond, rebuilt with lining figures) and small capitals; hairlines, diamonds, chamfered primary button, drawn chevrons. Text colours are opaque high-contrast tiers (Tertiary about 11:1 on ink), after the user reported grey-on-grey text on the iPhone.
+  - Launcher and creator rewritten: chapter rail, stage, `SAttributeWeb` (drag the hexagon), skill tiers chosen directly with reasons for unavailable ones.
+  - Mac HUD (`DesktopPaint`) and chat redrawn without panels: context prompt, key hints, XP hairline, stance diamond; game windows get top tabs and a codex sidebar.
+  - iPhone HUD (`Paint`) redrawn in the same language; layout and hit testing unchanged.
+  - Validation: headless screenshots of every creator chapter, the launcher, the HUD at peace and in war, and the Inventory window, at 1440x900 (Mac) and 1278x590 (iPhone with mock safe area). `ACE.Mobile.Desktop.*` pass; `ACE.Mobile.LayoutAndUpdates` and `TouchAndMenus` fail as they do on `ios-port`.
+  - Not checked on a Mac: Retina rendering of the new fonts, and the feel of dragging the hexagon with a trackpad.
+
 ## Validation (launcher and creator)
 
 - **Screenshots, 1440x900 Mac layout and 1278x590 iPhone layout** (mock Dynamic Island): Play, World and character select, and creator steps 1, 3, 4, 5 and 6 on the Mac; Play and creator steps 1 and 5 on the iPhone. They drove these fixes:

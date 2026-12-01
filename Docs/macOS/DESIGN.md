@@ -32,11 +32,16 @@ AC was a PC game with a mouse-driven retail interface. The Mac version keeps wha
 
 ## Colour and type
 
-- **Glass for chrome:** dark translucent fill `#1E1E1E` at 88% opacity with a 0.75-unit white hairline at 10%. On the iPhone the opaque fill was `#1C1C1E`.
-- **Content wells:** sheet cards are `#2A2A2C`, and separators are white at 10%.
-- **Labels:** white 95%. Secondary labels are white 72% (about 8.9:1 on `#1E1E1E`; Apple's 55% is too dim over a game world). The iPhone rounds showed that grey-on-grey text is not readable in this game.
-- **Accent:** AC gold `#E8B93C`, used only on the primary action and on the selection. Switches turn gold when on, not iOS green.
-- **Font:** Roboto, which ships with the engine; SF Pro cannot be bundled. Section headers are sentence case and semibold, as on macOS, not the iOS uppercase footnote style.
+The interface follows the "codex" concept (2026-12): it breaks with the iOS-kit look. One system serves the Mac and the iPhone; the kit (`Private/Mobile/ACEMobileKit.cpp`) draws it, so every page picks it up.
+
+- **Ground:** ink `#07090F`. No rounded cards or grouped lists: hairlines, diamonds, chamfered primary buttons and square slots.
+- **Text:** opaque parchment tiers, all high contrast on ink. Label `#F6EFDE` (about 15:1), Secondary `#EAE1CB` (13:1), Tertiary `#DCD1B8` (11:1), Disabled `#A09886` (6:1, controls you can't use only). Hierarchy comes from size, weight, italics and small capitals, never from fading text out: dim grey text is unreadable on an iPhone, as the user pointed out.
+- **Gold `#C9A24A`:** ornament only: hairline rules, diamonds, the chapter rail, slot frames.
+- **Violet:** `#B4A8FF` for everything you can press or drag (about 9:1 on ink); `#6F5BEA` fills the primary button.
+- **Amber `#F2B35A`** for warnings and over budget; **red `#E0605A`** for hostile and health.
+- **Type:** Cormorant Garamond (bundled, OFL; rebuilt with lining figures as `CormorantGaramondLF-*.otf`, because its default old-style digits made "100" read as "ıoo") for names, titles and numbers. Roboto bold small capitals, tracked about 0.2 em, for labels. Plain Roboto for running text.
+- **Selection:** a violet underline or a gold diamond, never a filled pill.
+- **Hairlines:** at least one point (1.6 units on the Mac, 1.3 on the iPhone), so they survive scaling.
 
 ## Pointer
 
@@ -50,42 +55,42 @@ AC was a PC game with a mouse-driven retail interface. The Mac version keeps wha
 
 ## HUD (in the world)
 
+The HUD floats over the world with text shadows and no panels (`DesktopPaint` in `ACEMobileDesktop.cpp`).
+
 ```
 +--------------------------------------------------------------------------+
-| [Vitals: HP/ST/MA bars, numbers]   [‹ Target name ===== ›]   ( radar )   |
-| [buff icons with time]                                       [toolbar]   |
-|                                                                          |
+| Name (serif)                 [ Target name ]                  ( radar )  |
+| LEVEL 12                        FRIENDLY                       42.1N 33E |
+| ====== 124/150                 ----------                                |
+| [buffs, time]                                                            |
 |                                3D world                                  |
-|                         (centre kept clear)                              |
-|                                                                          |
-| +-chat (docked)-------+                                                  |
-| | All Combat Chat ... |      [War] [1][2][3][4][5][6][7][8][9][0]        |
-| | lines               |            magic: spell tab and slots            |
-| | [Say, /tell ...   ] |                                                  |
-| +---------------------+                                                  |
+| ALL COMBAT CHAT ...                                                      |
+| chat lines with shadows        R  Talk to Society Greeter    INVENTORY F12|
+| ___________________                                           CHARACTER F8|
+|     <> PEACE  [1][2][3][4][5][6][7][8][9]                     SETTINGS Cmd-,|
+|=================== experience hairline ==================================|
 +--------------------------------------------------------------------------+
 ```
 
-- **Vitals (top left):** health, stamina and mana bars with numbers, plus the level line in gold. Hover shows exact values.
-- **Buffs:** up to twelve icons under the vitals, the soonest to expire first, each with the time left under it. Under a minute they pulse. Click opens Buffs.
-- **Target (top centre):**
-  - Name, health and ‹ › to cycle targets.
-  - Click the name to inspect; right-click for actions (Use or Talk, Pick up, Appraise, Ready for combat, Give an item, Deselect).
-- **Radar (top right):** 75 units outdoors and 25 indoors, retail colours. Click a dot to select it.
-- **Toolbar** under the radar: one glass capsule of borderless icon buttons (Inventory, Character, Spellbook, Buffs, Fellowship, Plugins when installed, Settings), each with a help tag.
-- **Action bar (bottom centre):** ten slots with key caps.
-  - Peace and melee/missile: the retail shortcut bar (inventory shortcuts 1–9). The retail 0 key puts the selected item on the first free slot; right-click a slot to use, appraise or remove it.
-  - Magic: the active spell tab, twelve slots (1–9, 0, -, =), with the tab number; Insert and PageUp change tab.
-  - A stance button on the left (War/Peace, \`), and the attack height and power in combat.
-  - Jump charge shows as a gold line above the bar.
-- **Chat (bottom left):** docked, translucent, with tabs. Return or / starts typing, Esc leaves the field. Speech and tells from others stay in the log; there are no cards over the world. In short or narrow windows it moves up beside the action bar.
-- **Low health:** the screen edge pulses red, and a Heal button appears next to the vitals.
+- **You (top left):** serif name, small-capital level, three 4 pt bars (health, stamina, mana) with serif numbers. Hover shows exact values; click opens Character.
+- **Buffs:** square icons with gold hairline frames under the vitals, soonest to expire first, time left under each; amber and pulsing under a minute. Click opens Buffs.
+- **Target (top centre):** `[ Name ]` in serif, what it is (Friendly, Hostile in red, Player) and a thin health line. Click the name to inspect, right-click for actions; the `[` and `]` cycle targets.
+- **Radar (top right):** ink disc in a gold ring, retail colours and ranges (75 units outdoors, 25 indoors), the retail coordinates under it outdoors. Click a dot to select it.
+- **Context prompt:** at peace with something selected, the Use key and what it does ("R  Talk to Society Greeter", "R  Open Door"). Click it to use.
+- **Action bar (bottom centre):** square slots with gold hairlines and key numbers; the retail shortcut bar at peace and in melee, the active spell tab (twelve slots) in magic. Right-click a slot for its actions.
+- **Stance:** a diamond left of the bar, gold at peace and red at war, with its key. In melee and missile an Attack diamond sits on the right (hold to build power), and High · Mid · Low words sit above the bar over the amber power line.
+- **Key hints (bottom right):** Inventory F12, Character F8, Spellbook F5, Buffs, Social, Plugins, Settings; each opens its window. Hidden while a window is open.
+- **Experience:** a gold hairline along the bottom edge, with "Level 13 in 412,050 xp · 63%" above its right end.
+- **Chat (bottom left):** tabs as small capitals, lines with shadows over a faint ink wash, the entry as an underline that turns violet while typing. Return or / starts typing, Esc leaves the field. In narrow windows it sits above the bar.
+- **Low health:** the screen edge pulses red and a Heal box appears next to the vitals.
+- **iPhone** (`Paint` in `ACEMobilePresentation.cpp`) uses the same language on the touch layout: no capsules, serif vitals numbers, diamond action buttons (Use violet, Attack red, War/Peace gold or red), square hotkeys with gold hairlines, a hairline joystick with a parchment knob, the gold-ringed radar.
 
 ## Windows
 
 - **Game window:** the pages open in one floating window, anchored on the right and inset from the edges, with:
-  - **Sidebar** (regular glass): You (Inventory, Character, Spellbook, Buffs, Hotbars), World (Loot, Vendor, Trade, Salvage), People (Fellowship, Allegiance), Tools (Travel and emotes, Search, Cheats), Settings (Options, Interface, Video, Combat). Two levels at most. ⌃⌘S shows or hides it.
-  - **Title bar:** a red close button (traffic-light style), then ‹ back when a page is pushed, the page title (semibold, left-aligned) and subtitle, with the page's accessory at the trailing edge.
+  - **Tabs** across the top: Inventory · Character · Spellbook · Buffs · Social · Settings as small capitals, the open one underlined in violet.
+  - **Sidebar:** gold small-capital groups — You (Inventory, Character, Spellbook, Buffs, Hotbars), World (Loot, Vendor, Trade, Salvage), People (Fellowship, Allegiance), Tools (Travel and emotes, Search, Cheats), Settings (Options, Interface, Video, Combat) — with serif page names and a gold diamond on the open one. ⌃⌘S shows or hides it.
+  - **Title bar:** "Esc · Close", then ‹ back when a page is pushed, the page title in serif and an italic subtitle, with the page's accessory at the trailing edge, over a gold hairline.
   - **Content:** the iPhone page itself.
   - **Keys:** ⌘W or Esc closes; ⌘[ goes back.
 - The window doesn't block movement: you can walk with Inventory open. Only typing in a text field stops the movement keys.
@@ -125,22 +130,14 @@ Both are shared by the iPhone and the Mac interface (kit pages over the retail l
   - Pushed pages, with ‹ back: Account (username, password, alias; Keychain note), Worlds (saved worlds), World (name, address, port, ACE or GDLE, links), Public worlds (the community directory, searchable), Game files (DAT status; folder on desktop, install instructions on iPhone), Updates.
   - Character select uses the same screen.
   - It drives `UACELoginWidget` (now a friend) rather than replacing it. Keychain storage, server validation, the public directory, DAT checks, the updater and the retail connect screen work as before; the old lobby stays underneath, unseen.
-- **Character creation** (`Private/Mobile/ACEMobileCreator.cpp`): one large card with the preview on the left and six steps on the right (segmented control, Back and Next, Create on the last).
-  - **Preview:** a 480x640 capture, framed on the whole character or on the head while choosing a face. Drag to turn it. "Surprise me" randomizes everything.
-  - **Heritage:** gender, then heritage tiles. The DAT icon is shown when it is unique; otherwise a monogram, because the DAT gives several heritages the same placeholder.
-  - **Profession:** templates with their strong attributes and skill counts.
-  - **Attributes:** a slider per attribute, as in retail CharGen.
-    - Without over-allocation, dragging one takes points from the unlocked others, and their sliders follow live.
-    - − and + move one point; long-press or right-click + adds ten. Arrow keys move a focused slider.
-    - Lock chips keep an attribute fixed.
-    - On iPhone the slider gets its own full-width line.
-  - **Skills:** Specialized, Trained and Untrained groups, with costs and steppers. DAT costs of 999 or more mean "specialize later".
-  - **Appearance:**
-    - Face part steppers. The DAT face icons are placeholders, so these show numbers.
-    - Palette swatches sampled from the DAT for hair, eyes and clothing.
-    - Shade sliders that update the preview while dragging.
-    - Clothing style per slot.
-  - **Name:** the name field shows how the name will be formatted, then the starting towns for the heritage and a summary.
+- **Character creation** (`Private/Mobile/ACEMobileCreator.cpp`): on the Mac a chapter rail (I–VI along a gold hairline), the character on a stage, and the chapter (gold "Chapter III" eyebrow, serif title, content, then Surprise me · Back · Continue). On the iPhone the chapters are numerals in a row along the top. The header shows the points and credits left as serif numbers (amber when over) and Cancel.
+  - **Stage:** the live 3D capture standing in a pool of gold light; drag to turn. It frames the head while choosing a face (Face · Full body words under it).
+  - **Heritage:** Male · Female words, then the heritages as serif names in two columns, a gold diamond on the chosen one, and a sentence on its points, credits and home town.
+  - **Profession:** serif names with their strong attributes and skill counts in italics.
+  - **Attributes:** a hexagon (`SAttributeWeb`): six axes, the attribute shape in violet, a diamond handle on each corner to drag along its axis (10 at the centre ring, 100 at the rim), and serif values beside the corners. Without over-allocation the unlocked others give way while you drag. Beside it: the over-allocation switch, Lock words with gold diamonds, and the hint.
+  - **Skills:** each skill in serif with its costs in small capitals, and the tiers as words — Untrained · Trained · Specialized — chosen directly (violet underline, gold for Specialized). A tier you can't take is dimmed and its help tag says why ("Not enough credits", "Specialize it later in the game", "Every character has this skill").
+  - **Appearance:** Face (‹ n of N › rows), Colour (round swatches with a gold ring on the chosen one, shade sliders that update the preview while dragging), Clothing (style, colour, shade per slot).
+  - **Name:** an underlined serif field showing how the name will be formatted, "Begin in" towns in two columns (home marked), and the character in one sentence.
   - **Over-allocation:** a remembered switch on Attributes and Skills, for players on their own server. With it on:
     - Each attribute moves on its own (10–100), and skills are no longer held back by credits.
     - The header and the totals show how far over you are.

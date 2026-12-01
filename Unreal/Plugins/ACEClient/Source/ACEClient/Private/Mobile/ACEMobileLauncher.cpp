@@ -135,58 +135,57 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildLauncherPage(FName Page,FString& Subt
     const bool FilesReady=HasFile(DatDir,TEXT("client_portal.dat")) && HasFile(DatDir,TEXT("client_cell_1.dat"));
     const bool Desktop=ACEMobile::IsDesktopUI();
 
-    // ------------------------------------------------ Play: account, world, Play
+    // ------------------------------------------------ Play: the title screen's own column
+    // (accounts as names, Enter Dereth, status). ShowLauncherScreen places the wordmark,
+    // the world line and the navigation around it.
     if(Page=="Launcher")
     {
         const auto* World=Profile.SelectedServer();
-        Subtitle=World?FString::Printf(TEXT("%s · %s"),*World->Name,World->bGDLE?TEXT("GDLE"):TEXT("ACE")):TEXT("Choose a world to play on");
         TArray<const FACELoginAccount*> Accounts;
         for(const auto& A:Profile.Accounts)Accounts.Add(&A);
         if(Profile.AccountSort==TEXT("recent"))Accounts.Sort([](const FACELoginAccount& A,const FACELoginAccount& B){return A.LastUsed>B.LastUsed;});
         else if(Profile.AccountSort!=TEXT("custom"))Accounts.Sort([](const FACELoginAccount& A,const FACELoginAccount& B){return A.DisplayName().Compare(B.DisplayName(),ESearchCase::IgnoreCase)<0;});
-        TArray<TSharedRef<SWidget>> Rows;
+        const FACELoginAccount* Selected=nullptr;
+        Body->AddSlot().AutoHeight()[K::CapsText(TEXT("Play as"),K::Color::Tertiary(),11)];
+        // Mac: names side by side; iPhone: a column of names (thumb-sized rows).
+        TSharedRef<SHorizontalBox> Across=SNew(SHorizontalBox);
+        TSharedRef<SVerticalBox> Down=SNew(SVerticalBox);
         for(const auto* A:Accounts)
         {
-            K::FRow R;R.Title=A->DisplayName();
-            const FString When=Ago(A->LastUsed);
-            R.Subtitle=A->Alias.IsEmpty()?(When.IsEmpty()?FString():TEXT("Played ")+When):(A->Username+(When.IsEmpty()?FString():TEXT(" · played ")+When));
-            R.bSelected=A->Id==Profile.SelectedAccountId;
-            if(R.bSelected)R.Accessory=K::Text(TEXT("✓"),K::Font::Headline(),K::Color::Accent());
+            const bool On=A->Id==Profile.SelectedAccountId;
+            if(On)Selected=A;
             const FString Id=A->Id;
-            R.OnTap=[this,L,Id](){L->RunAction(TEXT("selectaccount"),Id);BuildPanel();};
-            R.OnLongPress=[this,Id](){LauncherEditId=Id;OpenPanel("Account");};
-            Rows.Add(K::Row(R));
+            auto Name=SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()[K::Text(A->DisplayName(),K::Font::Serif(1,Desktop?38.f:30.f),On?K::Color::Label():K::Color::Tertiary())]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[K::Hairline(On?K::Color::Accent():FLinearColor::Transparent,2)];
+            auto Item=K::Pressable(SNew(SBox).MinDesiredHeight(Desktop?0.f:52.f).VAlign(VAlign_Center)[Name],
+                [this,L,Id](){L->RunAction(TEXT("selectaccount"),Id);BuildPanel();},[this,Id](){LauncherEditId=Id;OpenPanel("Account");},0,false);
+            if(Desktop)Across->AddSlot().AutoWidth().VAlign(VAlign_Bottom).Padding(0,0,40,0)[Item];
+            else Down->AddSlot().AutoHeight().HAlign(HAlign_Left)[Item]; // the underline spans the name only
         }
-        {K::FRow R;R.Title=TEXT("Add an account…");R.TitleColor=K::Color::Accent();R.OnTap=[this](){LauncherEditId.Reset();OpenPanel("Account");};Rows.Add(K::Row(R));}
-        Body->AddSlot().AutoHeight()[K::Section(TEXT("Account"),Rows,Accounts.Num()>0?TEXT("Long-press an account to edit or remove it."):FString())];
-        TArray<TSharedRef<SWidget>> WorldRows;
+        auto AddAccount=K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[K::CapsText(TEXT("+ Account"),K::Color::Accent(),11)],[this](){LauncherEditId.Reset();OpenPanel("Account");},nullptr,0,false);
+        if(Desktop)
         {
-            K::FRow R;R.Title=World?World->Name:TEXT("Choose a world");R.bChevron=true;
-            R.Subtitle=World?FString::Printf(TEXT("%s · %s:%d"),World->bGDLE?TEXT("GDLE"):TEXT("ACE"),*World->Host,World->Port):TEXT("Add your server or pick one from the public list");
-            R.OnTap=[this](){OpenPanel("Worlds");};
-            WorldRows.Add(K::Row(R));
+            Across->AddSlot().AutoWidth().VAlign(VAlign_Bottom).Padding(0,0,0,6)[AddAccount];
+            Body->AddSlot().AutoHeight().Padding(0,12,0,0)[Across];
         }
-        Body->AddSlot().AutoHeight()[K::Section(TEXT("World"),WorldRows)];
+        else
+        {
+            Down->AddSlot().AutoHeight()[AddAccount];
+            Body->AddSlot().AutoHeight().Padding(0,4,0,0)[Down];
+        }
+        if(Selected)
+        {
+            const FString When=Ago(Selected->LastUsed);
+            Body->AddSlot().AutoHeight().Padding(0,Desktop?14.f:6.f,0,0)[K::Text((When.IsEmpty()?FString(TEXT("Not played yet")):TEXT("Last played ")+When)+(World?TEXT(" · on ")+World->Name:FString()),K::Font::Italic(Desktop?21.f:17.f),K::Color::Secondary())];
+        }
+        if(Accounts.Num()>0)Body->AddSlot().AutoHeight().Padding(0,2,0,0)[K::Text(TEXT("Long-press a name to edit or remove it."),K::Font::Footnote(),K::Color::Tertiary())];
         const bool CanPlay=World && !Profile.SelectedAccountId.IsEmpty();
-        Body->AddSlot().AutoHeight().Padding(0,6,0,4)[K::Button(CanPlay?TEXT("Play"):World?TEXT("Add an account to play"):TEXT("Choose a world to play"),[this](){LauncherPlay();},K::EButton::Primary,true,60)];
-        if(!Status.IsEmpty())Body->AddSlot().AutoHeight()[Note(Status)];
-        TArray<TSharedRef<SWidget>> More;
-        {
-            K::FRow R;R.Title=TEXT("Game files");R.bChevron=true;R.Trailing=FilesReady?TEXT("Ready"):TEXT("Missing");
-            R.TrailingColor=FilesReady?K::Color::Success():K::Color::Warning();R.OnTap=[this](){OpenPanel("Game files");};More.Add(K::Row(R));
-        }
-#if !PLATFORM_IOS && !PLATFORM_ANDROID
-        if(L->Updater)
-        {
-            K::FRow R;R.Title=TEXT("Updates");R.bChevron=true;
-            R.Trailing=L->Updater->State==EACEUpdateState::Available?TEXT("Available"):L->Updater->State==EACEUpdateState::Current?TEXT("Up to date"):FString();
-            R.OnTap=[this](){OpenPanel("Updates");};More.Add(K::Row(R));
-        }
-        if(auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>())if(!Host->Plugins.IsEmpty())
-        {K::FRow R;R.Title=TEXT("Plugins");R.bChevron=true;R.Trailing=FString::FromInt(Host->Plugins.Num());R.OnTap=[this](){OpenPanel("Plugins");};More.Add(K::Row(R));}
-        {K::FRow R;R.Title=TEXT("Quit");R.TitleColor=K::Color::Danger();R.OnTap=[L](){L->RunAction(TEXT("quit"));};More.Add(K::Row(R));}
-#endif
-        Body->AddSlot().AutoHeight()[K::Section(FString(),More,Desktop?TEXT("Return plays. Characters, inventory and spells are kept on the server, so the same character plays on the iPhone and the Mac."):FString())];
+        auto Enter=SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).MinDesiredWidth(Desktop?300.f:0.f)[K::Button(CanPlay?TEXT("Enter Dereth"):World?TEXT("Add an account"):TEXT("Choose a world"),[this](){LauncherPlay();},K::EButton::Primary,true,Desktop?64.f:56.f)]];
+        if(Desktop)Enter->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(26,0,0,0)[K::CapsText(TEXT("Return"),K::Color::Tertiary(),11)];
+        Body->AddSlot().AutoHeight().Padding(0,Desktop?40.f:18.f,0,0)[Enter];
+        if(!Status.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,14,0,0)[K::Text(Status,K::Font::Italic(Desktop?19.f:16.f),K::Color::Warning(),true)];
         return Body;
     }
 
@@ -399,55 +398,96 @@ void UACEMobileWidget::ShowLauncherScreen(const FString& Title,const FString& Su
     const float Scale=ViewSize.Y>1 && SafeH>1?SafeH/float(ViewSize.Y):1.f;
     const FVector2D View=Screen.Y>1?Screen/Scale:FVector2D(ViewSize);
     const FMargin Inset(InsetPx.Left/Scale,InsetPx.Top/Scale,InsetPx.Right/Scale,InsetPx.Bottom/Scale);
-    PanelBuiltSize=ViewSize;PanelBuiltScreen=Screen;
+    PanelBuiltSize=ViewSize;PanelBuiltScreen=Screen;SheetSlide.Reset();
     auto* L=Lobby();
     auto* Dat=GetGameInstance()->GetSubsystem<UACEDatSubsystem>();
     const FACELobbyArt* Art=Dat && Dat->IsDatReady()?ACELobbyArt::Load(Dat):nullptr;
     const FACELoginServer* World=L?L->Profile.SelectedServer():nullptr;
     const int32 Tint=World && World->Tint>=0?World->Tint:0;
+    const bool Home=Panel=="Launcher";
     auto Overlay=SNew(SOverlay);
-    // Backdrop: the retail launcher painting (tinted for the world) under a vignette, or
-    // AC navy when the game files are not loaded yet.
+    // Backdrop: the retail launcher painting (tinted for the world) under a deep ink veil.
     Overlay->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(FColor(0x0B,0x10,0x1E)))];
     if(Art)
     {
         if(const FSlateBrush* Back=ACELobbyArt::TintedBackground(Tint))Overlay->AddSlot()[SNew(SScaleBox).Stretch(EStretch::ScaleToFill)[SNew(SImage).Image(Back)]];
         Overlay->AddSlot()[SNew(SImage).Image(&Art->Vignette)];
     }
-    Overlay->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0,0,0,.25f))];
-    // Left: the crest and the world, as on the retail launcher. Right: the card.
-    const float CardW=Desktop?FMath::Min(860.f,float(View.X)*.5f):FMath::Min(640.f,float(View.X)-Inset.Left-Inset.Right-360.f);
-    auto Brand=SNew(SVerticalBox);
-    if(Art)Brand->AddSlot().AutoHeight().HAlign(HAlign_Center)[SNew(SBox).WidthOverride(Desktop?560.f:300.f).HeightOverride(Desktop?280.f:150.f)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(&Art->Crest)]]];
-    else Brand->AddSlot().AutoHeight().HAlign(HAlign_Center)[K::Text(TEXT("Asheron's Call"),FCoreStyle::GetDefaultFontStyle("Bold",Desktop?40:28),FLinearColor(FColor(0xE8,0xD9,0xB0)))];
-    Brand->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,4,0,0)[SNew(STextBlock).Text(FText::FromString(TEXT("U N R E A L"))).Font(FCoreStyle::GetDefaultFontStyle("Regular",Desktop?24:16)).ColorAndOpacity(FLinearColor(FColor(0xE8,0xD9,0xB0)))];
-    if(World)Brand->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,Desktop?40.f:16.f,0,0)[K::Text(World->Name,K::Font::Title(),K::Color::Label())];
-    Brand->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,Desktop?18.f:8.f,0,0)[K::Text(TEXT("AC:Unreal ")+ACEClientBuild::DisplayVersion(),K::Font::Footnote(),K::Color::Tertiary())];
-    // Card chrome: back (when a page is pushed), title and subtitle, accessory.
-    auto Bar=SNew(SHorizontalBox);
-    if(PanelStack.Num()>1)
+    Overlay->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.02f,0.03f,0.05f,Home?.45f:.62f))];
+    // Navigation as words in small capitals.
+    auto Nav=SNew(SHorizontalBox);
+    auto Link=[&](const FString& Label,TFunction<void()> Run)
+    {Nav->AddSlot().AutoWidth().Padding(0,0,Desktop?36.f:26.f,0)[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[K::CapsText(Label,K::Color::Secondary(),11)],MoveTemp(Run),nullptr,0,false)];};
+    Link(TEXT("Worlds"),[this](){OpenPanel("Launcher");OpenPanel("Worlds");});
+    Link(TEXT("Game files"),[this](){OpenPanel("Launcher");OpenPanel("Game files");});
+#if !PLATFORM_IOS && !PLATFORM_ANDROID
+    if(L && L->Updater)Link(TEXT("Updates"),[this](){OpenPanel("Launcher");OpenPanel("Updates");});
+    if(auto* Host=GetGameInstance()->GetSubsystem<UACEPluginSubsystem>())if(!Host->Plugins.IsEmpty())Link(TEXT("Plugins"),[this](){OpenPanel("Launcher");OpenPanel("Plugins");});
+    if(L)Link(TEXT("Quit"),[L](){L->RunAction(TEXT("quit"));});
+#endif
+    // The world line: a gold diamond, name, type and address, and Change.
+    auto WorldLine=SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)[K::Diamond(6,World?K::Color::Gold():K::Color::Tertiary())]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(World?FString::Printf(TEXT("%s · %s · %s"),*World->Name,World->bGDLE?TEXT("GDLE"):TEXT("ACE"),*World->Host):FString(TEXT("No world chosen")),K::Color::Secondary(),11)]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16,0,0,0)[K::Pressable(SNew(SBox).MinDesiredHeight(40).VAlign(VAlign_Center)[K::CapsText(TEXT("Change"),K::Color::Accent(),11)],[this](){OpenPanel("Launcher");OpenPanel("Worlds");},nullptr,0,false)];
+    // The wordmark: serif, two lines, over a gold ornament.
+    const float Mark=Desktop?(Home?118.f:76.f):(Home?54.f:34.f);
+    auto Wordmark=SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Asheron\u2019s\nCall"))).Font(K::Font::Serif(1,Mark)).ColorAndOpacity(K::Color::Label()).LineHeightPercentage(.86f)]
+        +SVerticalBox::Slot().AutoHeight().Padding(0,Desktop?24.f:12.f,0,0)[K::Ornament(Desktop?240.f:150.f)];
+    const float Margin=Desktop?96.f:12.f;
+    if(Desktop)
     {
-        FString Prev=PanelStack[PanelStack.Num()-2].ToString();if(Prev==TEXT("Launcher"))Prev=TEXT("Play");
-        Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)[K::Pressable(SNew(SBox).HeightOverride(44).VAlign(VAlign_Center).Padding(FMargin(6,0,12,0))
-            [SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,4,2)[K::Text(TEXT("‹"),FCoreStyle::GetDefaultFontStyle("Regular",26),K::Color::Accent())]
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::Text(Prev,K::Font::Body(),K::Color::Accent())]],[this](){Back();},nullptr,10,false)];
+        Overlay->AddSlot().VAlign(VAlign_Top).Padding(Margin,40,Margin,0)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[K::CapsText(TEXT("AC:Unreal · ")+ACEClientBuild::DisplayVersion(),K::Color::Tertiary(),11)]
+            +SHorizontalBox::Slot().AutoWidth()[Nav]];
+        if(Home)
+        {
+            Overlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(Margin+24,80,0,40)[SNew(SBox).WidthOverride(FMath::Min(1100.f,float(View.X)-2*Margin))[SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()[WorldLine]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,18,0,0)[Wordmark]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,52,0,0)[Body]]];
+            Overlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0,0,Margin,56)[SNew(SBox).WidthOverride(520)[SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)[K::CapsText(TEXT("Your characters live on the server"),K::Color::Tertiary(),11)]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[SNew(STextBlock).Text(FText::FromString(TEXT("The same character plays on the iPhone and the Mac. Pick up where you left off.")))
+                    .Font(K::Font::Italic(21)).ColorAndOpacity(K::Color::Secondary()).AutoWrapText(true).Justification(ETextJustify::Right)]]];
+        }
     }
-    auto Titles=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[K::Text(Title,K::Font::LargeTitle(),K::Color::Label())];
-    if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight()[K::Text(Subtitle,K::Font::Subhead(),K::Color::Secondary())];
-    Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Titles];
-    if(Accessory)Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Accessory.ToSharedRef()];
-    const int32 Motion=PendingSheetMotion;PendingSheetMotion=0;
-    const float KeepOffset=Motion==0 && SheetScrollPage==Panel && SheetScroll.IsValid()?SheetScroll.Pin()->GetScrollOffset():0.f;
-    TSharedPtr<SScrollBox> Scroll=SNew(SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(0,0,6,16)[Body];
-    if(KeepOffset>0)Scroll->SetScrollOffset(KeepOffset);
-    SheetScroll=Scroll;SheetScrollPage=Panel;SheetSlide.Reset();
-    auto Card=K::Material(SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().Padding(22,18,22,10)[Bar]
-        +SVerticalBox::Slot().FillHeight(1).Padding(18,0,12,0)[Scroll.ToSharedRef()],Desktop?26.f:K::SheetRadius,FMargin(0,0,0,8),true,K::Color::MaterialThick());
-    const float Margin=Desktop?48.f:14.f;
-    Overlay->AddSlot().Padding(Inset.Left+Margin,Inset.Top+Margin,Inset.Right+Margin,Inset.Bottom+Margin)[SNew(SHorizontalBox)
-        +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0,0,Margin,0)[Brand]
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(CardW).MaxDesiredHeight(float(View.Y)-Inset.Top-Inset.Bottom-2*Margin)[Card]]];
+    // Pages other than Play (and the iPhone's Play): the wordmark on the left, the page on the right.
+    if(!Desktop || !Home)
+    {
+        auto Head=SNew(SVerticalBox);
+        if(PanelStack.Num()>1)
+        {
+            FString Prev=PanelStack[PanelStack.Num()-2].ToString();if(Prev==TEXT("Launcher"))Prev=TEXT("Play");
+            Head->AddSlot().AutoHeight().Padding(0,0,0,4)[K::Pressable(SNew(SBox).MinDesiredHeight(44).VAlign(VAlign_Center)[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,3)[K::Text(TEXT("\u2039"),K::Font::Serif(1,28),K::Color::Accent())]
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(Prev,K::Color::Accent(),11)]],[this](){Back();},nullptr,0,false)];
+        }
+        if(!Home || Desktop)
+        {
+            auto TitleRow=SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Bottom)[K::Text(Title,K::Font::Serif(1,Desktop?52.f:30.f),K::Color::Label())];
+            if(Accessory)TitleRow->AddSlot().AutoWidth().VAlign(VAlign_Center)[Accessory.ToSharedRef()];
+            Head->AddSlot().AutoHeight()[TitleRow];
+            if(!Subtitle.IsEmpty())Head->AddSlot().AutoHeight().Padding(0,2,0,0)[K::Text(Subtitle,K::Font::Italic(Desktop?20.f:16.f),K::Color::Secondary())];
+        }
+        const int32 Motion=PendingSheetMotion;PendingSheetMotion=0;
+        const float KeepOffset=Motion==0 && SheetScrollPage==Panel && SheetScroll.IsValid()?SheetScroll.Pin()->GetScrollOffset():0.f;
+        TSharedPtr<SScrollBox> Scroll=SNew(SScrollBox).ScrollBarThickness(FVector2D(3,3))+SScrollBox::Slot().Padding(0,0,10,24)[Body];
+        if(KeepOffset>0)Scroll->SetScrollOffset(KeepOffset);
+        SheetScroll=Scroll;SheetScrollPage=Panel;
+        const float ColumnW=Desktop?FMath::Min(780.f,float(View.X)*.48f):FMath::Min(560.f,float(View.X)-Inset.Left-Inset.Right-2*Margin-300.f);
+        auto Column=SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,Desktop?18.f:8.f)[Head]
+            +SVerticalBox::Slot().FillHeight(1)[Scroll.ToSharedRef()];
+        auto Brand=SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight()[WorldLine]
+            +SVerticalBox::Slot().AutoHeight().Padding(0,Desktop?18.f:6.f,0,0)[Wordmark];
+        if(!Desktop)Brand->AddSlot().AutoHeight().Padding(0,10,0,0)[Nav];
+        Overlay->AddSlot().Padding(Inset.Left+Margin+(Desktop?24.f:12.f),Inset.Top+(Desktop?130.f:18.f),Inset.Right+Margin,Inset.Bottom+(Desktop?60.f:12.f))[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Brand]
+            +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(ColumnW)[Column]]];
+    }
     PanelCloseAt=0;
     PanelHost->SetContent(SNew(SDPIScaler).DPIScale(Scale)[Overlay]);
     PanelHost->SetVisibility(EVisibility::Visible);
