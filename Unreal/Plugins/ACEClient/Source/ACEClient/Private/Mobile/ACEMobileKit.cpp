@@ -170,7 +170,8 @@ public:
         if(bRightDown && E.GetEffectingButton()==EKeys::RightMouseButton){bRightDown=false;if(OnLongPress)OnLongPress();return FReply::Handled();}
         return E.GetEffectingButton()==EKeys::LeftMouseButton?End():FReply::Unhandled();
     }
-    void OnMouseLeave(const FPointerEvent&)override{bPressed=false;bRightDown=false;}
+    // The base call clears Slate's hovered state; without it the hover fill stays on.
+    void OnMouseLeave(const FPointerEvent& E)override{SCompoundWidget::OnMouseLeave(E);bPressed=false;bRightDown=false;}
     bool bPressed=false;
 private:
     bool bDesktop=false,bRightDown=false;
@@ -312,20 +313,38 @@ TSharedRef<SWidget> Switch(bool bOn,TFunction<void()> OnToggle,bool bEnabled)
     if(bEnabled)P->OnTap=[OnToggle](){Haptic(EHaptic::Selection);OnToggle();};
     return P;
 }
-TSharedRef<SWidget> Slider(float Value,TFunction<void(float)> OnChanged)
+namespace
+{
+const FSliderStyle& KitSliderStyle()
 {
     static FSliderStyle Style=[]()
     {
         FSliderStyle S=FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
-        const FSlateRoundedBoxBrush Bar(FLinearColor(FColor(0x3A,0x3B,0x40)),2.f);
+        // White track, tinted by SliderBarColor (a light translucent grey: readable on dark cards).
+        const FSlateRoundedBoxBrush Bar(FLinearColor::White,2.f);
         const FSlateRoundedBoxBrush Thumb(FLinearColor::White,19.f,Color::Accent(),2.f,FVector2D(38,38));
         S.SetNormalBarImage(Bar).SetHoveredBarImage(Bar).SetDisabledBarImage(Bar);
         S.SetNormalThumbImage(Thumb).SetHoveredThumbImage(Thumb).SetDisabledThumbImage(Thumb);
         S.SetBarThickness(4.f);
         return S;
     }();
-    return SNew(SBox).HeightOverride(60).Padding(FMargin(4,0))[SNew(SSlider).Style(&Style).Value(Value)
-        .SliderBarColor(Color::Accent()).OnValueChanged_Lambda([OnChanged](float V){OnChanged(V);})];
+    return Style;
+}
+}
+TSharedRef<SWidget> Slider(float Value,TFunction<void(float)> OnChanged)
+{
+    return SNew(SBox).HeightOverride(60).Padding(FMargin(4,0))[SNew(SSlider).Style(&KitSliderStyle()).Value(Value)
+        .SliderBarColor(FLinearColor(1,1,1,.30f)).OnValueChanged_Lambda([OnChanged](float V){OnChanged(V);})];
+}
+TSharedRef<SWidget> SliderBound(TAttribute<float> Value,TFunction<void(float)> OnChanged,TFunction<void()> OnEnd,int32 Steps)
+{
+    auto S=SNew(SSlider).Style(&KitSliderStyle()).Value(Value).SliderBarColor(FLinearColor(1,1,1,.30f))
+        .OnValueChanged_Lambda([OnChanged](float V){if(OnChanged)OnChanged(V);})
+        .OnMouseCaptureEnd_Lambda([OnEnd](){if(OnEnd)OnEnd();})
+        .OnControllerCaptureEnd_Lambda([OnEnd](){if(OnEnd)OnEnd();});
+    // Arrow keys and a gamepad move one step (one attribute point).
+    if(Steps>0)S->SetStepSize(1.f/Steps);
+    return SNew(SBox).HeightOverride(60).Padding(FMargin(4,0))[S];
 }
 TSharedRef<SWidget> Stepper(const FString& Value,TFunction<void()> OnMinus,TFunction<void()> OnPlus,bool bCanMinus,bool bCanPlus,TFunction<void()> OnPlusLong)
 {

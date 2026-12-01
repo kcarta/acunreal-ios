@@ -173,31 +173,54 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
     }
     if(CreationTab==2)
     {
-        const int32 Left=Model.AttributeCredits();
         Overallocate();
+        // Drag a slider (retail CharGen used sliders); - and + move one point, right-click or
+        // long-press + moves ten. Without over-allocation, raising one attribute takes points
+        // from the unlocked others, and their sliders follow live.
         TArray<TSharedRef<SWidget>> Rows;
+        auto Value=[this](int32 I){return Creation?Creation->Selection.Attributes[I]:10;};
         for(int32 I=0;I<6;++I)
         {
             const int32 V=Sel.Attributes[I];const bool Locked=Sel.Locked[I];
-            auto Line=SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[SNew(SVerticalBox)
-                    +SVerticalBox::Slot().AutoHeight()[K::Text(AttributeNames[I],K::Font::Body(),K::Color::Label())]
-                    +SVerticalBox::Slot().AutoHeight().Padding(0,6,24,0)[SNew(SOverlay)
-                        +SOverlay::Slot()[SNew(SBox).HeightOverride(6)[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,FLinearColor(1,1,1,.10f))]]
-                        // The meter fills in proportion: 10 is empty, 100 is full.
-                        +SOverlay::Slot()[SNew(SHorizontalBox)
-                            +SHorizontalBox::Slot().FillWidth(FMath::Max(.02f,float(V-10)))[SNew(SBox).HeightOverride(6)[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,Locked?K::Color::Disabled():K::Color::Accent())]]
-                            +SHorizontalBox::Slot().FillWidth(FMath::Max(.02f,float(100-V)))[SNullWidget::NullWidget]]]]
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[K::Stepper(FString::FromInt(V),
-                    [this,I](){Creation->SetAttribute(I,Creation->Selection.Attributes[I]-1);BuildPanel();},
-                    [this,I](){Creation->SetAttribute(I,Creation->Selection.Attributes[I]+1);BuildPanel();},
-                    !Locked && V>10,!Locked && V<100,[this,I](){Creation->SetAttribute(I,Creation->Selection.Attributes[I]+10);BuildPanel();})]
-                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::Chip(Locked?TEXT("Locked"):TEXT("Lock"),Locked,[this,I](){Creation->Selection.Locked[I]=!Creation->Selection.Locked[I];BuildPanel();})];
-            Rows.Add(SNew(SBox).MinDesiredHeight(K::RowHeight+10).VAlign(VAlign_Center).Padding(FMargin(16,6))[Line]);
+            auto Slider=K::SliderBound(
+                TAttribute<float>::CreateLambda([Value,I](){return (Value(I)-10)/90.f;}),
+                [this,I](float F){if(Creation)Creation->SetAttribute(I,FMath::RoundToInt(10+90*F));},
+                [this](){BuildPanel();},90);
+            auto Number=SNew(SBox).WidthOverride(52)[SNew(STextBlock).Font(K::Font::Headline())
+                .ColorAndOpacity(Locked?K::Color::Secondary():K::Color::Label()).Justification(ETextJustify::Right)
+                .Text_Lambda([Value,I](){return FText::AsNumber(Value(I));})];
+            auto Fine=K::Stepper(FString(),
+                [this,I](){Creation->SetAttribute(I,Creation->Selection.Attributes[I]-1);BuildPanel();},
+                [this,I](){Creation->SetAttribute(I,Creation->Selection.Attributes[I]+1);BuildPanel();},
+                !Locked && V>10,!Locked && V<100,[this,I](){Creation->SetAttribute(I,Creation->Selection.Attributes[I]+10);BuildPanel();});
+            auto Lock=K::Chip(Locked?TEXT("Locked"):TEXT("Lock"),Locked,[this,I](){Creation->Selection.Locked[I]=!Creation->Selection.Locked[I];BuildPanel();});
+            auto Name=K::Text(AttributeNames[I],K::Font::Body(),Locked?K::Color::Secondary():K::Color::Label());
+            TSharedRef<SWidget> Line=SNullWidget::NullWidget;
+            if(ACEMobile::IsDesktopUI())
+                // Mac: one line per attribute: name, slider, value, - +, Lock.
+                Line=SNew(SHorizontalBox)
+                    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(170)[Name]]
+                    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,10,0)[Slider]
+                    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Number]
+                    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,8,0)[Fine]
+                    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Lock];
+            else
+                // iPhone: the slider gets the whole width under the name, for the thumb.
+                Line=SNew(SVerticalBox)
+                    +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+                        +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Name]
+                        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Number]
+                        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,8,0)[Fine]
+                        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Lock]]
+                    +SVerticalBox::Slot().AutoHeight()[Slider];
+            Rows.Add(SNew(SBox).MinDesiredHeight(K::RowHeight).VAlign(VAlign_Center).Padding(FMargin(16,2))[Line]);
         }
-        Body->AddSlot().AutoHeight()[K::Section(Balance(Left,TEXT("points")),Rows,
-            ACEMobile::IsDesktopUI()?TEXT("Attributes run from 10 to 100. Right-click + for ten points. Raising one past the points left takes them from the unlocked others."):
-                TEXT("Attributes run from 10 to 100. Long-press + for ten points. Raising one past the points left takes them from the unlocked others."))];
+        Body->AddSlot().AutoHeight().Padding(6,8,6,8)[SNew(STextBlock).Font(K::Font::Headline())
+            .ColorAndOpacity_Lambda([this](){return FSlateColor(Creation && Creation->AttributeCredits()<0?K::Color::Warning():K::Color::Label());})
+            .Text_Lambda([this](){return FText::FromString(Creation?Balance(Creation->AttributeCredits(),TEXT("points")):FString());})];
+        Body->AddSlot().AutoHeight()[K::Section(FString(),Rows,
+            ACEMobile::IsDesktopUI()?TEXT("Drag a slider, or use the arrow keys on a focused slider. Right-click + for ten points. Attributes run from 10 to 100."):
+                TEXT("Drag a slider. Long-press + for ten points. Attributes run from 10 to 100."))];
         return Body;
     }
     if(CreationTab==3)
@@ -391,7 +414,8 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildCreatorPage(FString& Subtitle,TShared
         +SHorizontalBox::Slot().AutoWidth().Padding(0,0,Desktop?24.f:14.f,0)[SNew(SBox).WidthOverride(PreviewW)[Preview]]
         +SHorizontalBox::Slot().FillWidth(1)[Right]];
     const bool Over=Creation->AttributeCredits()<0 || Creation->SkillCredits()<0;
-    Accessory=K::Material(K::Text(Balance(Creation->AttributeCredits(),TEXT("points"))+TEXT(" · ")+Balance(Creation->SkillCredits(),TEXT("credits")),K::Font::Footnote(),K::Color::Label()),12,FMargin(12,6),false,
+    Accessory=K::Material(SNew(STextBlock).Font(K::Font::Footnote()).ColorAndOpacity(K::Color::Label())
+        .Text_Lambda([this](){return FText::FromString(Creation?Balance(Creation->AttributeCredits(),TEXT("points"))+TEXT(" · ")+Balance(Creation->SkillCredits(),TEXT("credits")):FString());}),12,FMargin(12,6),false,
         Over?K::Color::Warning().CopyWithNewOpacity(.35f):K::Color::Fill());
     return Body;
 }

@@ -122,7 +122,7 @@ public:
         }
         return OnTouchEnded(G,E);
     }
-    void OnMouseLeave(const FPointerEvent&) override{if(bDesktop && Owner.IsValid())Owner->DesktopPointerLeave();}
+    void OnMouseLeave(const FPointerEvent& E) override{SLeafWidget::OnMouseLeave(E);if(bDesktop && Owner.IsValid())Owner->DesktopPointerLeave();}
     void OnMouseCaptureLost(const FCaptureLostEvent& E) override{if(Owner.IsValid() && !bDesktop)Owner->CancelFinger(E.PointerIndex);}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
     {return Owner.IsValid()?Owner->Paint(G,Out,L):L;}

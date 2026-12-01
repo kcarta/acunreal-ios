@@ -95,6 +95,9 @@ namespace ACEMobileKit
     ACECLIENT_API TSharedRef<SWidget> Switch(bool bOn, TFunction<void()> OnToggle, bool bEnabled = true);
     /** Slider with a 38-unit thumb. */
     ACECLIENT_API TSharedRef<SWidget> Slider(float Value, TFunction<void(float)> OnChanged);
+    /** Slider bound to live data (other code may move it); OnEnd runs when a drag ends.
+     *  Steps > 0 makes arrow keys move 1/Steps. */
+    ACECLIENT_API TSharedRef<SWidget> SliderBound(TAttribute<float> Value, TFunction<void(float)> OnChanged, TFunction<void()> OnEnd = nullptr, int32 Steps = 0);
     /** 12345 -> "12k", 2500000 -> "2.5m". */
     ACECLIENT_API FString Short(int64 Value);
     /** iOS stepper: value label with - and + buttons (+ long-press for big steps). */

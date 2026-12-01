@@ -13,6 +13,9 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 class FACERetailParticleCompositePS : public FGlobalShader
 {
@@ -121,10 +124,33 @@ TSharedPtr<ISceneViewExtension, ESPMode::ThreadSafe> CreateACERetailParticleView
     return {};
 }
 
+namespace ACERetailRenderStartup
+{
+/** Mac interface: render at the display's native (Retina) resolution, so text and windows are
+ *  sharp. Read before Slate decides on high DPI (this module loads at PostConfigInit, before
+ *  FSlateApplication::InitHighDPI). The retail interface keeps the engine default, because its
+ *  800x600 scaling is computed from pixel sizes. Mirrors ACEMobile::IsDesktopUI(). */
+bool WantsMacInterface()
+{
+    const TCHAR* Cmd=FCommandLine::Get();
+    if(FParse::Param(Cmd,TEXT("ACEClassicUI")) || FParse::Param(Cmd,TEXT("ACEPreviewIOS")))return false;
+    if(FParse::Param(Cmd,TEXT("ACEMacUI")))return true;
+    FString Ini;FConfigCacheIni::LoadGlobalIniFile(Ini,TEXT("ACEMobile"));
+    bool bEnabled=false,bDesktop=false;
+    GConfig->GetBool(TEXT("/Script/ACEClient.ACEMobileSettings"),TEXT("bEnabled"),bEnabled,Ini);
+    GConfig->GetBool(TEXT("/Script/ACEClient.ACEMobileSettings"),TEXT("bDesktopUI"),bDesktop,Ini);
+    return bEnabled && bDesktop;
+}
+}
+
 class FACERetailRenderModule : public IModuleInterface
 {
     virtual void StartupModule() override
     {
+#if PLATFORM_MAC
+        if(ACERetailRenderStartup::WantsMacInterface())
+            GConfig->SetBool(TEXT("/Script/Engine.UserInterfaceSettings"),TEXT("bAllowHighDPIInGameMode"),true,GEngineIni);
+#endif
         const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("ACEClient"));
         check(Plugin);
         AddShaderSourceDirectoryMapping(TEXT("/ACERetail"), FPaths::Combine(Plugin->GetBaseDir(), TEXT("Shaders")));

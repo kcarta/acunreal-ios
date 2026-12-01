@@ -74,6 +74,16 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - The target bar and chat overlapped other groups in small windows.
 - **Not exercised:** real keyboard and mouse input (the headless runs have none), dragging, the buff queue, vendors and trade, and Retina scaling (covered only by the unit test).
 
+## Follow-up fixes from the first Mac run
+
+- **Fuzzy text:** the engine default `bAllowHighDPIInGameMode=False` rendered the game at point resolution, and macOS stretched it on Retina.
+  - When the Mac interface is on, `ACERetailRender` (loaded at PostConfigInit, before `FSlateApplication::InitHighDPI`) now turns high DPI on, so the game renders at native pixels.
+  - The HUD keeps its size, because `DesktopLogicalSize` divides by the window's DPI scale.
+  - The retail interface keeps the default, because its 800x600 scaling is computed from pixel sizes.
+  - 3D cost rises with the pixel count. The Video page's resolution scale can lower it.
+- **Hover highlight never cleared:** `SKitPressable::OnMouseLeave` (and the HUD surface) didn't call the base `OnMouseLeave`, which resets Slate's hovered state.
+- **Attributes:** sliders replace click-per-point steppers.
+
 ## Not verified (needs a Mac)
 
 - The Mac build itself: Xcode, `build_mac.sh`, cooking and signing.

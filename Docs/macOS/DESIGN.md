@@ -129,7 +129,11 @@ Both are shared by the iPhone and the Mac interface (kit pages over the retail l
   - **Preview:** a 480x640 capture, framed on the whole character or on the head while choosing a face. Drag to turn it. "Surprise me" randomizes everything.
   - **Heritage:** gender, then heritage tiles. The DAT icon is shown when it is unique; otherwise a monogram, because the DAT gives several heritages the same placeholder.
   - **Profession:** templates with their strong attributes and skill counts.
-  - **Attributes:** steppers with proportional meters and Lock chips. Long-press or right-click + adds ten.
+  - **Attributes:** a slider per attribute, as in retail CharGen.
+    - Without over-allocation, dragging one takes points from the unlocked others, and their sliders follow live.
+    - − and + move one point; long-press or right-click + adds ten. Arrow keys move a focused slider.
+    - Lock chips keep an attribute fixed.
+    - On iPhone the slider gets its own full-width line.
   - **Skills:** Specialized, Trained and Untrained groups, with costs and steppers. DAT costs of 999 or more mean "specialize later".
   - **Appearance:**
     - Face part steppers. The DAT face icons are placeholders, so these show numbers.
