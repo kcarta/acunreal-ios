@@ -10,6 +10,9 @@
       "LoadingPhase": "Default"
     }
   ],
+  "PreBuildSteps": {
+    "Mac": [ "sh \"$(ProjectDir)/Build/Mac/Ensure-Retina-Plist.sh\"" ]
+  },
   "Plugins": [
     {
       "Name": "OpenXR",

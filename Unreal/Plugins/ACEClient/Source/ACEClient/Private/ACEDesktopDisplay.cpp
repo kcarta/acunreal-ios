@@ -320,7 +320,10 @@ FString FACEDesktopDisplay::DescribeDrawing(AACEPlayerController* PC)
     const TCHAR* ModeName=Mode==EWindowMode::Windowed?TEXT("in a window"):Mode==EWindowMode::Fullscreen?TEXT("exclusive fullscreen"):TEXT("borderless full screen");
     FString Scale=Dpi>1.01f?FString::Printf(TEXT("Retina, %gx"),FMath::RoundToFloat(Dpi*100)/100):TEXT("1x");
 #if PLATFORM_MAC
-    if (!FPlatformApplicationMisc::IsHighDPIModeEnabled()) Scale=TEXT("Retina drawing is off, so a Retina screen stretches it");
+    if (!FPlatformApplicationMisc::bIsHighResolutionCapable)
+        Scale=TEXT("Retina drawing is off: the app's Info.plist says NSHighResolutionCapable = false");
+    else if (!FPlatformApplicationMisc::IsHighDPIAwarenessEnabled())
+        Scale=TEXT("Retina drawing is off: the Mac interface's high DPI request did not reach the engine");
 #endif
     return FString::Printf(TEXT("Drawing at %d x %d pixels (%s), %s."),Pixels.X,Pixels.Y,*Scale,ModeName);
 }

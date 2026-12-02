@@ -20,6 +20,7 @@ Saved/
 /Build/Mac/*
 !/Build/Mac/Application.icns
 !/Build/Mac/Finalize-App.py
+!/Build/Mac/Ensure-Retina-Plist.sh
 !/Build/Mac/Preview-PluginBar.sh
 !/Build/Mac/build_mac.sh
 !/Build/Mac/preview_mac_ui.sh
