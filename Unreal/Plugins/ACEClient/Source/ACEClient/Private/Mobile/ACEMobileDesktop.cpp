@@ -6,6 +6,8 @@
 // ACEMobile::DesktopLogicalSize). HUD groups are anchored to the screen edges at a
 // constant size and the centre stays clear, as Apple's game guidelines ask.
 #include "Mobile/ACEMobileWidget.h"
+#include "RHI.h"
+#include "RenderCore.h"
 #include "Mobile/ACEMobileKit.h"
 #include "Mobile/ACEMobileSafeArea.h"
 #include "ACEPlayerController.h"
@@ -1000,9 +1002,15 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
         {
             const double Frames=double(GFrameCounter-FpsFrameStart),Span=Now-FpsWindowStart;
             FpsText=FString::Printf(TEXT("%.0f fps · %.1f ms"),Frames/Span,Span*1000/FMath::Max(1.0,Frames));
+            // Which part is slow: the game thread, the render thread (preparing draws) or the GPU.
+            // The slowest one sets the frame time.
+            const uint32 GpuCycles=GDynamicRHI?RHIGetGPUFrameCycles():0;
+            FpsSplitText=FString::Printf(TEXT("game %.1f · render %.1f · GPU %s"),FPlatformTime::ToMilliseconds(GGameThreadTime),
+                FPlatformTime::ToMilliseconds(GRenderThreadTime),GpuCycles?*FString::Printf(TEXT("%.1f ms"),FPlatformTime::ToMilliseconds(GpuCycles)):TEXT("--"));
             FpsWindowStart=Now;FpsFrameStart=GFrameCounter;
         }
         Text({View.X-DkMargin-240*Pt,12*Pt},{240*Pt,16*Pt},FpsText,1,10,DkWhite,2);
+        if(!FpsSplitText.IsEmpty())Text({View.X-DkMargin-300*Pt,30*Pt},{300*Pt,14*Pt},FpsSplitText,1,8.5f,DkWhite,2);
     }
     else FpsWindowStart=-1;
     // ---- Action bar (bottom centre): square slots; the spell tab in magic mode

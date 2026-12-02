@@ -431,7 +431,7 @@ private:
     // Frame rate readout (Video → Frame rate counter, or /fps): counted over half-second windows.
     mutable double FpsWindowStart=-1;
     mutable uint64 FpsFrameStart=0;
-    mutable FString FpsText;
+    mutable FString FpsText,FpsSplitText;
     float AnimTargetDir=1.f;
     double HotkeyPagedAt=-100;
     float HotkeyPageDir=1.f;

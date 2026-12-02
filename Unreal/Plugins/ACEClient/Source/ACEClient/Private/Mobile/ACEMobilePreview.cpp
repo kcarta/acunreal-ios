@@ -131,6 +131,12 @@ void UACEMobileWidget::UpdatePreview()
         return;
     case 3:
         if(State!=EACESessionState::InWorld)return;
+        {
+            // -ACEPreviewCommand=@telepoi_Holtburg: a chat command once in the world ('_' = space),
+            // e.g. to stand somewhere else for a shot or a profile.
+            FString Command;
+            if(FParse::Value(FCommandLine::Get(),TEXT("ACEPreviewCommand="),Command)){Command.ReplaceCharInline(TEXT('_'),TEXT(' '));RunChatCommand(Command);}
+        }
         PreviewStage=4;PreviewAt=Now+A.Delay;return;
     case 4:
         // Dismiss server popups (a new character gets a welcome message).

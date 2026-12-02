@@ -585,6 +585,9 @@ void UACECharacterAppearanceComponent::EnsurePartMeshes(int32 Count)
 		// on the individual animated body parts. Avoid overlap maintenance for
 		// every pose update (including parts later enabled for visibility queries).
 		Proc->SetGenerateOverlapEvents(false);
+		// Nor navigation: without this every pose update ran UpdateNavData for each part
+		// (about 770 calls a frame for 32 creatures).
+		Proc->SetCanEverAffectNavigation(false);
 		Proc->SetCastShadow(false);
 		Proc->bCastDynamicShadow = false;
 		Proc->bCastContactShadow = false;
