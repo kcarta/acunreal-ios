@@ -76,6 +76,23 @@ DECLARE_MULTICAST_DELEGATE_FourParams(FACEOnCombatFeedback, const FString&, int3
  * Retail-compatible ACE UDP session (client version "1802").
  * Ports: C2S = Port, S2C = Port+1 after ConnectResponse.
  */
+/** A player's own named map pin (saved per character on the server; see Docs/MAPS.md). */
+struct FACEMapPin
+{
+	uint32 Id = 0;          // server id; >= 0x80000000 while only saved locally
+	FACEPosition Position;
+	FString Name;
+};
+
+/** An outdoor portal or lifestone from the server's world data (Docs/MAPS.md, MapPlaces). */
+struct FACEMapPlace
+{
+	uint32 Kind = 0;        // 1 portal, 2 lifestone
+	FACEPosition Position;
+	FString Name;
+	FACEPosition Destination;   // CellId 0 when none
+};
+
 class ACECLIENT_API FACESession : public TSharedFromThis<FACESession>
 {
     friend class FACEPluginWorldPlateTest;
@@ -293,6 +310,29 @@ public:
 	/** Retail logoff presentation starts 3 seconds after requesting (23 for PK/PKLite). */
 	double GetLogOffPortalStartTime() const { return LogOffPortalStartTime; }
 	void Tick(float DeltaSeconds);
+
+	// ---- Maps (ACESession_Maps.cpp; protocol in Docs/MAPS.md) ----
+	/** True once the server answered MapHello (explored rooms and pins are kept there). */
+	bool HasServerMapSync() const { return bMapServer; }
+	/** Bumped whenever explored cells, pins, places or the destination change. */
+	uint64 GetMapRevision() const { return MapRevision; }
+	/** Has this character stood in the indoor cell (0xXXYY0100+)? */
+	bool IsMapCellExplored(uint32 CellId) const;
+	const TArray<FACEMapPin>& GetMapPins() const { return MapPins; }
+	/** Id 0 adds a pin. Saved on the server when it supports maps, else locally. */
+	void SaveMapPin(uint32 Id, const FACEPosition& Position, const FString& Name);
+	void DeleteMapPin(uint32 Id);
+	/** Outdoor portals and lifestones; asks the server on first use. */
+	const TArray<FACEMapPlace>& GetMapPlaces();
+	/** Where the HUD arrow points; cleared on arrival or logoff. */
+	void SetMapDestination(const FACEPosition& Position, const FString& Name);
+	void ClearMapDestination();
+	bool GetMapDestination(FACEPosition& OutPosition, FString& OutName) const;
+	/** Screenshot harness only: mark a cell explored without walking there (not sent to the server). */
+	void DebugMarkMapCellExplored(uint32 CellId);
+	/** Where the player last stood outdoors this session (CellId 0 if never). The Dereth map
+	 *  shows this while you are inside, since dungeon coordinates are not places on the map. */
+	const FACEPosition& GetMapLastOutdoor() const { return MapLastOutdoor; }
 	/** Retail CObjectMaint grace period outside cell/PVS interest, independent of the camera. */
 	void MaintainWorldObjectVisibility(double Now, TFunctionRef<bool(int32)> IsCellInPVS);
 	const TArray<FACEConfirmation>& GetConfirmations() const { return Confirmations; }
@@ -757,6 +797,32 @@ public:
 	void SetReportedContact(bool bContact) { bAutoPosContact = bContact; }
 
 private:
+	// ---- Maps ----
+	void StartMapSession();
+	void TickMap();
+	void FlushMapExplored(bool bForce);
+	void SaveMapCache() const;
+	void LoadMapCache();
+	FString MapCachePath() const;
+	void HandleMapState(FACEBinaryReader& Reader);
+	void HandleMapPlaces(FACEBinaryReader& Reader);
+	void WriteMapPin(FACEBinaryWriter& W, const FACEMapPin& Pin) const;
+	TMap<uint32, TArray<uint8>> MapExplored;
+	TMap<uint32, TSet<uint16>> MapPendingExplored;
+	TArray<FACEMapPin> MapPins;
+	TArray<FACEMapPlace> MapPlaces;
+	FACEPosition MapDestination;
+	FACEPosition MapLastOutdoor;
+	FString MapDestinationName;
+	uint64 MapRevision = 1;
+	uint32 MapLastCell = 0;
+	uint32 MapNextLocalPin = 0x80000000u;
+	double MapNextFlush = 0.0;
+	double MapNextCacheSave = 0.0;
+	bool bMapServer = false;
+	bool bMapPlacesRequested = false;
+	bool bMapCacheDirty = false;
+	bool bMapStarted = false;
     friend class FACEUCMProfileStorageTest;
     friend class FACEUCMRouteSaveEndToEndTest;
 	void AdoptPlayerPhysicsTimestamps(const FACEWorldObject& Object);

@@ -31,6 +31,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
     if(!Client || !PC)return nullptr;
     auto* B=PC->GetActionDeckBinder();
     auto* Dat=GetGameInstance()->GetSubsystem<UACEDatSubsystem>();
+    if(Page=="Map")return BuildMapPage(Subtitle,Accessory);
     auto Body=SNew(SVerticalBox);
 
     // ------------------------------------------------------------ Menu: Settings-style grouped lists
@@ -75,7 +76,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         TArray<TSharedRef<SWidget>> Danger;
         {K::FRow R;R.Title=TEXT("Log out");R.TitleColor=C::Danger();R.OnTap=[this](){OpenPanel("Confirm logout");};Danger.Add(K::Row(R));}
         auto Right=SNew(SVerticalBox)
-            +SVerticalBox::Slot().AutoHeight()[K::Section(TEXT("World and people"),Rows({{"Loot",TEXT("Loot"),C::Brown()},{"Vendor",TEXT("Vendor"),C::Warning()},{"Trade",TEXT("Trade"),C::Success()},
+            +SVerticalBox::Slot().AutoHeight()[K::Section(TEXT("World and people"),Rows({{"Map",TEXT("Map"),C::Teal()},{"Loot",TEXT("Loot"),C::Brown()},{"Vendor",TEXT("Vendor"),C::Warning()},{"Trade",TEXT("Trade"),C::Success()},
                 {"Salvage",TEXT("Salvage"),C::Gray()},{"Fellowship",TEXT("Fellowship"),C::Pink()},{"Allegiance",TEXT("Allegiance"),C::Purple()}}))]
             +SVerticalBox::Slot().AutoHeight()[K::Section(TEXT("Settings"),Settings_)]
             +SVerticalBox::Slot().AutoHeight()[K::Section(FString(),Danger,TEXT("Long-press Menu for travel and emotes. Long-press Use for every action on your target."))];

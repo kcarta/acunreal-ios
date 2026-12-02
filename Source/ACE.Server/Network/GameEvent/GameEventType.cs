@@ -112,5 +112,9 @@ namespace ACE.Server.Network.GameEvent
         MagicPurgeBadEnchantments              = 0x0312,
         SendClientContractTrackerTable         = 0x0314,
         SendClientContractTracker              = 0x0315,
+
+        // AC:Unreal map extension (Docs/MAPS.md); only sent in reply to the client's map actions
+        MapState                               = 0xAC81,
+        MapPlaces                              = 0xAC83,
     }
 }

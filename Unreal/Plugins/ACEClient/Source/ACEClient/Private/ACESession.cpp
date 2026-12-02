@@ -500,6 +500,7 @@ void FACESession::Tick(float DeltaSeconds)
 {
 	ACE_PROFILE_SCOPE(Network);
 	CheckBookWriteTimeout();
+	TickMap();
 	for(auto It=PendingInventoryTransfers.CreateIterator();It;++It)
 		if(State!=EACESessionState::InWorld||FPlatformTime::Seconds()>=It.Value())It.RemoveCurrent();
 	if (PendingEquipmentGuid && FPlatformTime::Seconds() >= PendingEquipmentUntil)
@@ -2908,6 +2909,8 @@ void FACESession::HandleGameEvent(FACEBinaryReader& Reader)
 
 	switch (EventType)
 	{
+	case 0xAC81: HandleMapState(Reader); break;   // Docs/MAPS.md
+	case 0xAC83: HandleMapPlaces(Reader); break;
 	case 0x021D: HandleHouseProfile(Reader); break;
 	case 0x0271: HandleAvailableHouses(Reader); break;
 	case 0x0075: // StartBarber: publish only a complete retail appearance.

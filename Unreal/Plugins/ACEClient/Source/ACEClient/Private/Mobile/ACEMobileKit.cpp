@@ -663,9 +663,11 @@ TSharedRef<SWidget> Sheet(const FString& Title,const FString& Subtitle,TSharedRe
         if(OutScroll)*OutScroll=Scroll;
         Content=Scroll;
     }
-    auto Moving=SNew(SKitSlide)[SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Titles]
-        +SVerticalBox::Slot().FillHeight(1)[Content]];
+    // No title: the page's own header does the job (the iPhone map needs the height).
+    auto Stack=SNew(SVerticalBox);
+    if(!Title.IsEmpty())Stack->AddSlot().AutoHeight().Padding(0,0,0,6)[Titles];
+    Stack->AddSlot().FillHeight(1)[Content];
+    auto Moving=SNew(SKitSlide)[Stack];
     if(BodyMotion)Moving->Play(BodyMotion>0?.35f:-.35f,0,.28f,true);
     auto Main=SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight().Padding(18,4,18+SafeInsets.Right,0)[Nav]

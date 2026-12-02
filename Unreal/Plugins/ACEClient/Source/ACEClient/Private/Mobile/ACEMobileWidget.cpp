@@ -267,7 +267,7 @@ int32 UACEMobileWidget::MoveControlIndex()const
 {return Layout.IndexOfByPredicate([](const auto& C){return C.Id=="Move";});}
 TArray<FName> UACEMobileWidget::HeaderButtons()const
 {
-    TArray<FName> Names={"Chat","Inventory"};
+    TArray<FName> Names={"Chat","Inventory","Map"};
     // iPhone builds stage no community plugins; hide an empty Plugins page.
     if(!ACEMobile::PluginsHidden())if(auto* Host=GetGameInstance()?GetGameInstance()->GetSubsystem<UACEPluginSubsystem>():nullptr)if(!Host->Plugins.IsEmpty())Names.Add("Plugins");
     Names.Add("Menu");
@@ -506,7 +506,7 @@ void UACEMobileWidget::Action(FName Name)
         if(auto* B=PC?PC->GetActionDeckBinder():nullptr){B->CombatAttackHeight=B->CombatAttackHeight>=3?1:B->CombatAttackHeight+1;NextPresentationRefresh=0;}
         return;
     }
-    if(Name=="Menu" || Name=="Inventory" || Name=="Plugins" || Name=="Inspect"){OpenPanel(Name);return;}
+    if(Name=="Menu" || Name=="Inventory" || Name=="Plugins" || Name=="Inspect" || Name=="Map"){OpenPanel(Name);return;}
     if(Name=="Done"){bEditing=false;SaveLayout();CancelTouches();return;}
     if(Name=="Reset"){Settings->ResetLayout();Settings->SaveConfig();FitControls();SelectedControl=INDEX_NONE;return;}
     if(Name=="Rebind" || Name=="Resize"){if(Layout.IsValidIndex(SelectedControl))OpenPanel(Name);return;}
@@ -770,11 +770,12 @@ void UACEMobileWidget::BuildPanel()
     // Pages rebuilt with the kit get the sheet directly (no legacy scaling).
     {
         FString Subtitle;TSharedPtr<SWidget> Accessory;
-        bKitWide=false;
+        bKitWide=false;bKitNoScroll=false;
         if(TSharedPtr<SWidget> Kit=BuildKitPage(Page,Subtitle,Accessory))
         {
             const bool bAlert=Page=="Confirmation" || Page=="Confirm logout";
-            ShowSheet(Title,Subtitle,Kit.ToSharedRef(),CloseSheet,Accessory,bKitWide,bModalPage,bAlert,true,Page=="Characters");
+            const bool bBare=Page=="Map" && !ACEMobile::IsDesktopUI();
+            ShowSheet(bBare?FString():Title,bBare?FString():Subtitle,Kit.ToSharedRef(),CloseSheet,Accessory,bKitWide,bModalPage,bAlert,!bKitNoScroll,Page=="Characters");
             return;
         }
     }
@@ -785,7 +786,7 @@ void UACEMobileWidget::BuildPanel()
     {
         auto Grid=SNew(SWrapBox).UseAllottedSize(true);
         const bool HasPlugins=HeaderButtons().Contains("Plugins");
-        for(FName P:{FName("Inventory"),FName("Inspect"),FName("Equipment"),FName("Spellbook"),FName("Hotbars"),FName("Character"),FName("Fellowship"),FName("Allegiance"),FName("Loot"),FName("Vendor"),FName("Trade"),FName("Salvage"),FName("Plugins"),FName("Options"),FName("Chat"),FName("Touch settings"),FName("Video"),FName("Combat settings"),FName("Buffs"),FName("Quick"),FName("Search"),FName("Cheats")})
+        for(FName P:{FName("Inventory"),FName("Inspect"),FName("Equipment"),FName("Spellbook"),FName("Hotbars"),FName("Character"),FName("Fellowship"),FName("Allegiance"),FName("Map"),FName("Loot"),FName("Vendor"),FName("Trade"),FName("Salvage"),FName("Plugins"),FName("Options"),FName("Chat"),FName("Touch settings"),FName("Video"),FName("Combat settings"),FName("Buffs"),FName("Quick"),FName("Search"),FName("Cheats")})
             if(P!="Plugins" || HasPlugins)Grid->AddSlot().Padding(4)[SNew(SBox).WidthOverride(210)[MenuTile(P,[this,P](){OpenPanel(P);})]];
         Body->AddSlot().AutoHeight()[Grid];
         Body->AddSlot().AutoHeight().Padding(4)[Button(TEXT("Edit control layout"),[this](){ClosePanel();bEditing=true;SelectedControl=0;CancelTouches();})];
@@ -1069,7 +1070,7 @@ void UACEMobileWidget::BuildPanel()
     // iOS-style side sheet from the right; the world stays visible on the left and a
     // tap there closes the sheet. Pages not yet rebuilt with the kit (ACEMobileKit)
     // are drawn at 72% inside it.
-    static const TSet<FName> WidePages={"Inventory","Equipment","Character","Spellbook","Vendor","Trade","Salvage","Hotbars","Options","Allegiance",
+    static const TSet<FName> WidePages={"Inventory","Map","Equipment","Character","Spellbook","Vendor","Trade","Salvage","Hotbars","Options","Allegiance",
         "Fellowship","Give","Create character","Characters","Plugins","Touch settings"};
     TSharedRef<SWidget> Inner=SNew(SDPIScaler).DPIScale(.72f)[Content];
     ShowSheet(Title,FString(),Inner,CloseSheet,nullptr,WidePages.Contains(Page),bModalPage,false,false);

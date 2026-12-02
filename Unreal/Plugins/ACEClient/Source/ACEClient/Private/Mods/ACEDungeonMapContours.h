@@ -7,13 +7,18 @@
 class FACEDungeonMapContours
 {
 public:
-    struct FEdge { FVector A,B; };
-    struct FTriangle { FVector A,B,C; };
+    // Cell = low 16 bits of the EnvCell id that produced the geometry (0 when untagged), so a
+    // fogged map can draw only explored rooms.
+    struct FEdge { FVector A,B; uint16 Cell=0; };
+    struct FTriangle { FVector A,B,C; uint16 Cell=0; };
+    // A walkable seam between two different cells: a doorway or passage from Cell into Other.
+    struct FOpening { FVector A,B; uint16 Cell=0,Other=0; };
     TArray<FEdge> Lines;
     TArray<FTriangle> Triangles;
+    TArray<FOpening> Openings;
     int32 InputEdgeCount() const { return Edges.Num(); }
     bool IsComplete() const { return NextEdge==Edges.Num(); }
-    void AddPolygon(const TArray<FVector>& P)
+    void AddPolygon(const TArray<FVector>& P,uint16 Cell=0)
     {
         if(P.Num()<3 || Edges.Num()>200000 || Walls.Num()>100000)return;
         const FVector N=FVector::CrossProduct(P[1]-P[0],P[2]-P[0]).GetSafeNormal();
@@ -23,10 +28,10 @@ public:
             // Collision BSP faces are convex. Triangulate each actual floor,
             // never its contour hull, so pits and gaps remain unfilled.
             for(int32 I=2;I<P.Num();++I)
-                if(!FVector::CrossProduct(P[I-1]-P[0],P[I]-P[0]).IsNearlyZero())Triangles.Add({P[0],P[I-1],P[I]});
+                if(!FVector::CrossProduct(P[I-1]-P[0],P[I]-P[0]).IsNearlyZero())Triangles.Add({P[0],P[I-1],P[I],Cell});
             for(int32 I=0;I<P.Num();++I)
             {
-                const FEdge E{P[I],P[(I+1)%P.Num()]};if(E.A.Equals(E.B,.001))continue;
+                const FEdge E{P[I],P[(I+1)%P.Num()],Cell};if(E.A.Equals(E.B,.001))continue;
                 const int32 Id=Edges.Add(E);FBox Bounds(E.A,E.A);Bounds+=E.B;
                 Visit(Bounds,[&](FIntVector Key){EdgeGrid.FindOrAdd(Key).Add(Id);});
             }
@@ -81,7 +86,7 @@ private:
         const FEdge& E=Edges[Id];const FVector D=E.B-E.A;const double Length=D.Size();const FVector Axis=D/Length;
         FBox Bounds(E.A,E.A);Bounds+=E.B;TSet<int32> Candidates,Blockers;
         Visit(Bounds,[&](FIntVector Key){if(const auto* Found=EdgeGrid.Find(Key))for(int32 Other:*Found)Candidates.Add(Other);});
-        TArray<FVector2D> Open;
+        TArray<FVector2D> Open;TArray<uint16> OpenCell;
         for(int32 Other:Candidates)
         {
             if(Other==Id)continue;const auto& O=Edges[Other];
@@ -91,7 +96,7 @@ private:
             if(FVector::CrossProduct(O.A-E.A,Axis).Size()>Epsilon || FVector::CrossProduct(O.B-E.A,Axis).Size()>Epsilon)continue;
             const double T0=FVector::DotProduct(O.A-E.A,Axis)/Length,T1=FVector::DotProduct(O.B-E.A,Axis)/Length;
             const double Lo=FMath::Max(0.,FMath::Min(T0,T1)),Hi=FMath::Min(1.,FMath::Max(T0,T1));
-            if(Hi-Lo>Epsilon/Length)Open.Add({Lo,Hi});
+            if(Hi-Lo>Epsilon/Length){Open.Add({Lo,Hi});OpenCell.Add(O.Cell);}
         }
         if(Open.IsEmpty()){Lines.Add(E);return;}
         Bounds+=E.A+FVector(0,0,.05);Bounds+=E.B+FVector(0,0,.05);
@@ -102,9 +107,10 @@ private:
         for(int32 I=1;I<Cuts.Num();++I)
         {
             const double A=Cuts[I-1],B=Cuts[I],Mid=(A+B)*.5;if((B-A)*Length<Epsilon)continue;
-            const bool Connected=Open.ContainsByPredicate([&](FVector2D V){return Mid>=V.X && Mid<=V.Y;});
+            const int32 Joined=Open.IndexOfByPredicate([&](FVector2D V){return Mid>=V.X && Mid<=V.Y;});
             const bool Wall=Solid.ContainsByPredicate([&](FVector2D V){return Mid>=V.X && Mid<=V.Y;});
-            if(!Connected || Wall)Lines.Add({E.A+D*A,E.A+D*B});
+            if(Joined==INDEX_NONE || Wall)Lines.Add({E.A+D*A,E.A+D*B,E.Cell});
+            else if(OpenCell[Joined]!=E.Cell)Openings.Add({E.A+D*A,E.A+D*B,E.Cell,OpenCell[Joined]});
         }
     }
 };

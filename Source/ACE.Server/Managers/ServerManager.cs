@@ -211,6 +211,9 @@ namespace ACE.Server.Managers
             log.Info("Saving OfflinePlayers that have unsaved changes...");
             PlayerManager.SaveOfflinePlayersWithChanges();
 
+            // AC:Unreal map: write explored cells and pins that are still waiting for their debounced save
+            MapManager.Shutdown();
+
             // Wait for the database queue to empty
             logUpdateTS = DateTime.MinValue;
             int shardQueueCount;

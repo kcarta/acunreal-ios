@@ -499,6 +499,7 @@ namespace ACE.Server.Managers
         public static readonly ReadOnlyDictionary<string, Property<bool>> DefaultBooleanProperties =
             DictOf(
                 ("account_login_boots_in_use", new Property<bool>(true, "if FALSE, oldest connection to account is not booted when new connection occurs")),
+                ("acunreal_map_sync", new Property<bool>(true, "(non-retail function) If enabled, answers the AC:Unreal map messages (0xAC01-0xAC05): stores explored dungeon cells and map pins per character in Data/Maps next to the server, and sends portals and lifestones for the map")),
                 ("advanced_combat_pets", new Property<bool>(false, "(non-retail function) If enabled, Combat Pets can cast spells")),
                 ("chargen_allow_overallocation", new Property<bool>(false, "(non-retail function) If enabled, character creation accepts more attribute points and skill credits than the heritage provides (each attribute stays 10-100)")),
                 ("advocate_fane_auto_bestow", new Property<bool>(false, "If enabled, Advocate Fane will automatically bestow new advocates to advocate_fane_auto_bestow_level")),

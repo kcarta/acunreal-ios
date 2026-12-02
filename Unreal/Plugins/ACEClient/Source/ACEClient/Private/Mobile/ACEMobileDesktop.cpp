@@ -107,7 +107,7 @@ TSharedRef<SWidget> SidebarToggle(TFunction<void()> OnClick,bool bOn)
 
 TArray<FName> UACEMobileWidget::DesktopToolbar()const
 {
-    TArray<FName> Out={"Inventory","Character","Spellbook","Buffs","Fellowship"};
+    TArray<FName> Out={"Inventory","Character","Spellbook","Map","Buffs","Fellowship"};
     if(auto* Host=GetGameInstance()?GetGameInstance()->GetSubsystem<UACEPluginSubsystem>():nullptr)if(!Host->Plugins.IsEmpty())Out.Add("Plugins");
     Out.Add("Options");
     return Out;
@@ -238,6 +238,7 @@ FString UACEMobileWidget::DesktopHelp(FName Name,int32 Slot)const
         if(T=="Character")return TEXT("Shows attributes, vitals and skills   ")+BindingLabel(EKeys::P)+TEXT("  ⌘2");
         if(T=="Spellbook")return TEXT("Shows your spells and spell tabs   ")+BindingLabel(EKeys::M)+TEXT("  ⌘3");
         if(T=="Buffs")return TEXT("Shows active buffs; casts a whole tab   ⌘4");
+        if(T=="Map")return TEXT("Shows Dereth, or the explored rooms of this place   ")+BindingLabel(ACEInputBindings::Action(TEXT("World")))+TEXT("  ⌘6");
         if(T=="Fellowship")return TEXT("Shows your fellowship and allegiance   ")+BindingLabel(ACEInputBindings::Action(TEXT("Fellowship")))+TEXT("  ⌘5");
         if(T=="Plugins")return TEXT("Shows installed plugins");
         if(T=="Options")return TEXT("Changes game, interface and video settings   ⌘,");
@@ -467,9 +468,9 @@ bool UACEMobileWidget::DesktopKey(const FInputChord& Chord)
         if(!InWorld)return false;
         if(Key==EKeys::Comma){OpenPanel("Options");return true;}
         if(Key==EKeys::F){OpenPanel("Search");return true;}
-        static const FName Numbered[]={"Inventory","Character","Spellbook","Buffs","Fellowship"};
-        const FKey Digits[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
-        for(int32 I=0;I<5;++I)if(Key==Digits[I]){if(Panel==Numbered[I])ClosePanel();else OpenPanel(Numbered[I]);return true;}
+        static const FName Numbered[]={"Inventory","Character","Spellbook","Buffs","Fellowship","Map"};
+        const FKey Digits[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+        for(int32 I=0;I<6;++I)if(Key==Digits[I]){if(Panel==Numbered[I])ClosePanel();else OpenPanel(Numbered[I]);return true;}
         return false;
     }
     if(Chord.bCmd && Chord.bCtrl && Key==EKeys::S)
@@ -483,7 +484,7 @@ bool UACEMobileWidget::DesktopKey(const FInputChord& Chord)
     struct FPage {FKey Action;FName Page;int32 Tab;};
     const FPage Pages[]={{EKeys::I,"Inventory",-1},{EKeys::P,"Character",0},{ACEInputBindings::Action(TEXT("Skills")),"Character",2},
         {EKeys::M,"Spellbook",-1},{EKeys::O,"Options",-1},{ACEInputBindings::Action(TEXT("Fellowship")),"Fellowship",-1},
-        {ACEInputBindings::Action(TEXT("Allegiance")),"Allegiance",-1}};
+        {ACEInputBindings::Action(TEXT("Allegiance")),"Allegiance",-1},{ACEInputBindings::Action(TEXT("World")),"Map",-1}};
     for(const auto& P:Pages)if(ACEInputBindings::Matches(P.Action,Chord,PC))
     {
         if(P.Tab>=0)CharacterTab=P.Tab;
@@ -507,7 +508,7 @@ TSharedRef<SWidget> UACEMobileWidget::DesktopSidebar()
     auto AddGroup=[&Groups](const TCHAR* Header,std::initializer_list<FItem> Items){Groups.Emplace(FString(Header),TArray<FItem>(Items));};
     AddGroup(TEXT("You"),{{"Inventory",TEXT("Inventory"),0x06004CF7,C::Brown()},{"Character",TEXT("Character"),0x060002C8,C::Danger()},
         {"Spellbook",TEXT("Spellbook"),0x06001119,C::Indigo()},{"Buffs",TEXT("Buffs"),0x06001119,C::Success()},{"Hotbars",TEXT("Hotbars"),0x0600109E,C::Gray()}});
-    AddGroup(TEXT("World"),{{"Loot",TEXT("Loot"),0x06004CF7,C::Brown()},{"Vendor",TEXT("Vendor"),0x0600111F,C::Warning()},
+    AddGroup(TEXT("World"),{{"Map",TEXT("Map"),0x06001127,C::Teal()},{"Loot",TEXT("Loot"),0x06004CF7,C::Brown()},{"Vendor",TEXT("Vendor"),0x0600111F,C::Warning()},
         {"Trade",TEXT("Trade"),0x0600111F,C::Success()},{"Salvage",TEXT("Salvage"),0x06001122,C::Gray()}});
     AddGroup(TEXT("People"),{{"Fellowship",TEXT("Fellowship"),0x06004C3B,C::Pink()},{"Allegiance",TEXT("Allegiance"),0x060002C7,C::Purple()}});
     TArray<FItem> Tools={{"Quick",TEXT("Travel and emotes"),0x060002C6,C::Teal()},{"Search",TEXT("Search"),0x06001127,C::Blue()},{"Cheats",TEXT("Cheats"),0x060002C5,C::Purple()}};
@@ -701,7 +702,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildDesktopPage(FName Page,FString& Subti
             {TEXT("Appraise"),Keys({ACEInputBindings::Action(TEXT("Examine"))})},{TEXT("War / peace"),Keys({EKeys::Tilde})},
             {TEXT("Next / previous monster"),Keys({EKeys::Apostrophe,EKeys::Semicolon})},{TEXT("Shortcuts and spells"),TEXT("1 – 9, 0")}});
         Group(TEXT("Windows"),{{TEXT("Inventory"),Keys({EKeys::I},TEXT("⌘1"))},{TEXT("Character"),Keys({EKeys::P},TEXT("⌘2"))},
-            {TEXT("Spellbook"),Keys({EKeys::M},TEXT("⌘3"))},{TEXT("Buffs"),TEXT("⌘4")},{TEXT("Fellowship"),Keys({ACEInputBindings::Action(TEXT("Fellowship"))},TEXT("⌘5"))},
+            {TEXT("Spellbook"),Keys({EKeys::M},TEXT("⌘3"))},{TEXT("Buffs"),TEXT("⌘4")},{TEXT("Fellowship"),Keys({ACEInputBindings::Action(TEXT("Fellowship"))},TEXT("⌘5"))},{TEXT("Map"),Keys({ACEInputBindings::Action(TEXT("World"))},TEXT("⌘6"))},
             {TEXT("Settings"),Keys({EKeys::O},TEXT("⌘,"))},{TEXT("Search"),TEXT("⌘F")},{TEXT("Chat"),Keys({ACEInputBindings::Action(TEXT("Chat"))})},
             {TEXT("Close the window"),TEXT("⌘W  Esc")},{TEXT("Back"),TEXT("⌘[")},{TEXT("Sidebar"),TEXT("⌃⌘S")},{TEXT("Full screen"),TEXT("⌃⌘F")}});
         Body->AddSlot().AutoHeight().Padding(6,4)[K::Text(TEXT("F-keys need fn on most Mac keyboards, unless “Use F1, F2, etc. keys as standard function keys” is on in System Settings → Keyboard."),K::Font::Footnote(),K::Color::Tertiary(),true)];
@@ -904,7 +905,32 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
                 RadarBlips.Add({O.Guid,P});
             }
             // Where you are: retail coordinates outdoors.
-            if((MyCell&0xFFFF)<0x100)Text({RC.X-RR-20*Pt,RC.Y+RR+8*Pt},{RR*2+40*Pt,16*Pt},ACERetailCommandSyntax::CorpseCoordinates(MyCell),3,8.5f,DkMuted,1);
+            const bool bOutdoors=(MyCell&0xFFFF)<0x100;
+            if(bOutdoors)Text({RC.X-RR-20*Pt,RC.Y+RR+8*Pt},{RR*2+40*Pt,16*Pt},ACERetailCommandSyntax::CorpseCoordinates(MyCell),3,8.5f,DkMuted,1);
+            // Map destination (Docs/MAPS.md): an amber mark on the radar, or on its rim
+            // pointing the way, and the name and distance under the radar.
+            FACEPosition Dest;FString DestName;
+            if(Session->GetMapDestination(Dest,DestName))
+            {
+                const uint32 DC=uint32(Dest.CellId);
+                const bool bDestOutdoors=(DC&0xFFFF)<0x100;
+                if(bDestOutdoors==bOutdoors && (bOutdoors || (DC&0xFFFF0000u)==(MyCell&0xFFFF0000u)))
+                {
+                    const double DX=((DC>>24)&0xFF)*192.0+Dest.Location.X-MX,DY=((DC>>16)&0xFF)*192.0+Dest.Location.Y-MY;
+                    const double Dist=FMath::Sqrt(DX*DX+DY*DY);
+                    const double RelX=DX*CosH-DY*SinH,RelY=DX*SinH+DY*CosH;
+                    const FVector2D Dir=FVector2D(RelX,-RelY).GetSafeNormal();
+                    const FLinearColor Amber(FColor(0xF2,0xB3,0x5A));
+                    if(Dist<=Range){const FVector2D P=RC+FVector2D(RelX,-RelY)*((RR-6*Pt)/Range);Lines(Ring(P,6*Pt,24),FLinearColor(FColor(0x07,0x09,0x0F)),3.5f*Pt,3);Lines(Ring(P,6*Pt,24),Amber,1.8f*Pt,3);}
+                    else if(!Dir.IsNearlyZero())
+                    {
+                        const FVector2D Tip=RC+Dir*(RR+9*Pt),Side(-Dir.Y,Dir.X);
+                        Shape({Tip,Tip-Dir*11*Pt+Side*7*Pt,Tip-Dir*11*Pt-Side*7*Pt},Amber,3);
+                    }
+                    const FString Where=(DestName.IsEmpty()?FString(TEXT("Destination")):DestName)+TEXT("  ")+(Dist>=1000?FString::Printf(TEXT("%.1f km"),Dist/1000):FString::Printf(TEXT("%d m"),FMath::RoundToInt(Dist)));
+                    Text({RC.X-RR-60*Pt,RC.Y+RR+(bOutdoors?28:8)*Pt},{RR*2+120*Pt,16*Pt},Where,0,10.5f,Amber,1);
+                }
+            }
         }
         Shape({RC+FVector2D(0,-8*Pt),RC+FVector2D(6*Pt,8*Pt),RC+FVector2D(0,4*Pt),RC+FVector2D(-6*Pt,8*Pt)},FLinearColor(FColor(0x7B,0xE0,0xA0)),3);
     }
@@ -918,7 +944,7 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
             const FSlateRect R=DesktopToolRect(I);const FName T=Tools[I];
             const bool On=T==Root,H=Hovered("Tool",I);
             const FString Key=T=="Inventory"?BindingLabel(EKeys::I):T=="Character"?BindingLabel(EKeys::P):T=="Spellbook"?BindingLabel(EKeys::M):
-                T=="Fellowship"?BindingLabel(ACEInputBindings::Action(TEXT("Fellowship"))):T=="Buffs"?TEXT("⌘4"):T=="Options"?TEXT("⌘,"):FString();
+                T=="Fellowship"?BindingLabel(ACEInputBindings::Action(TEXT("Fellowship"))):T=="Map"?BindingLabel(ACEInputBindings::Action(TEXT("World"))):T=="Buffs"?TEXT("⌘4"):T=="Options"?TEXT("⌘,"):FString();
             const FString Name=T=="Options"?TEXT("Settings"):T=="Fellowship"?TEXT("Social"):T.ToString();
             const float KeyW=float(FMath::Max(34*Pt,Measure(Key,1,11.5f).X));
             Text({R.Right-KeyW,R.Top},{KeyW,R.GetSize().Y},Key,1,11.5f,H?DkViolet:DkWhite,2);

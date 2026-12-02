@@ -16,6 +16,7 @@ class SEditableTextBox;
 class SVerticalBox;
 class SScrollBox;
 class SOverlay;
+class SACEMap;
 class UACECaptureImage;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
@@ -306,6 +307,14 @@ private:
     UTexture2D* DatIcon(uint32 ResourceId) const;
     /** Spellbook, Buffs, settings, Actions, Cheats, alerts (Private/Mobile/ACEMobileSheets2.cpp). */
     TSharedPtr<SWidget> BuildKitPage2(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+    // ---- Map (Private/Mobile/ACEMobilePagesMap.cpp; Docs/MAPS.md) ----
+    TSharedPtr<SWidget> BuildMapPage(FString& Subtitle,TSharedPtr<SWidget>& Accessory);
+    void FillMapResults();
+    TSharedPtr<SACEMap> MapView;          // kept across rebuilds so pan, zoom and selection stay
+    TSharedPtr<SVerticalBox> MapResults;  // search results, refilled while typing (no rebuild)
+    FString MapSearch,MapPinName;
+    bool bMapNaming=false;                // naming a new pin in the selection card
+    bool bKitNoScroll=false;              // set by BuildKitPage: the page fills the sheet (map)
     // Native iOS-style pages that replace the VR menu, one file per group
     // (Private/Mobile/ACEMobilePages*.cpp). Each returns null (or 0) for pages it doesn't own.
     TSharedPtr<SWidget> BuildPagesInspect(FName Page,FString& Subtitle,TSharedPtr<SWidget>& Accessory);   // Inspect, Give

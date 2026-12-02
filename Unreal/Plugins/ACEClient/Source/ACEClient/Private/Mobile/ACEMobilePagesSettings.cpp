@@ -66,7 +66,7 @@ const FPsTravel PsTravel[]={
     {TEXT("Wave"),TEXT("*wave*")},{TEXT("Bow"),TEXT("*bow*")},{TEXT("Cheer"),TEXT("*cheer*")},{TEXT("Laugh"),TEXT("*laugh*")},
     {TEXT("Point"),TEXT("*point*")},{TEXT("Shrug"),TEXT("*shrug*")},{TEXT("Clap"),TEXT("*clap*")},{TEXT("Kneel"),TEXT("*kneel*")}};
 const TCHAR* const PsPanels[]={TEXT("Inventory"),TEXT("Equipment"),TEXT("Buffs"),TEXT("Spellbook"),TEXT("Hotbars"),TEXT("Character"),TEXT("Fellowship"),
-    TEXT("Allegiance"),TEXT("Salvage"),TEXT("Quick"),TEXT("Search"),TEXT("Cheats"),TEXT("Options"),TEXT("Video"),TEXT("Touch settings"),TEXT("Combat settings")};
+    TEXT("Allegiance"),TEXT("Salvage"),TEXT("Quick"),TEXT("Search"),TEXT("Cheats"),TEXT("Options"),TEXT("Video"),TEXT("Touch settings"),TEXT("Combat settings"),TEXT("Map")};
 const TCHAR* const PsHotkeyActions[]={TEXT("Attack"),TEXT("Cast"),TEXT("Use"),TEXT("Pick up"),TEXT("Inspect"),TEXT("Next target"),TEXT("Previous target"),
     TEXT("Self"),TEXT("Combat"),TEXT("Height"),TEXT("Heal"),TEXT("Spell wheel"),TEXT("Walk"),TEXT("Cancel")};
 // Character options by section. Label null = the table's label. Auto-repeat (0x00) and

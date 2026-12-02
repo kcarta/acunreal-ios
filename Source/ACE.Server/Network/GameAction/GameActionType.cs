@@ -153,6 +153,14 @@ namespace ACE.Server.Network.GameAction
         QueryPluginResponse                  = 0x02B2,
         FinishBarber                         = 0x0311,
         AbandonContract                      = 0x0316,
+
+        // AC:Unreal map extension (Docs/MAPS.md); a stock client never sends these
+        MapHello                             = 0xAC01,
+        MapExplored                          = 0xAC02,
+        MapPlacesRequest                     = 0xAC03,
+        MapPinSave                           = 0xAC04,
+        MapPinDelete                         = 0xAC05,
+
         Jump                                 = 0xF61B,
         MoveToState                          = 0xF61C,
         DoMovementCommand                    = 0xF61E,

@@ -68,7 +68,7 @@ void UACEMobileWidget::RefreshPresentation()
         V.Icon=R->ResolveItemForeground(Object.IconId,Object.IconOverlayId,Object.UiEffects,false,Object.Structure,Object.MaxStructure);
         if(Object.StackSize>1)V.Badge=FString::FromInt(Object.StackSize);
     };
-    TSet<FName> Names={"Attack","Cast","Combat","Inventory","Inspect","Chat","Plugins","Menu","Spell wheel","Equipment","Spellbook","Hotbars","Character","Fellowship","Allegiance","Loot","Vendor","Trade","Salvage","Options","Touch settings","Video","Combat settings","Buffs","Quick","Search","Cheats"};
+    TSet<FName> Names={"Attack","Cast","Combat","Inventory","Map","Inspect","Chat","Plugins","Menu","Spell wheel","Equipment","Spellbook","Hotbars","Character","Fellowship","Allegiance","Loot","Vendor","Trade","Salvage","Options","Touch settings","Video","Combat settings","Buffs","Quick","Search","Cheats"};
     for(const auto& C:Layout)if(C.bVisible)Names.Add(C.Action);
     // Mac action bar: the retail shortcut bar (1-9) and the spell tab (12 slots).
     if(ACEMobile::IsDesktopUI())
@@ -372,6 +372,25 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
                     if(O.Guid==Selected.Guid)Lines(RingPts(P,Dot+4,20),White,1.5f);
                     RadarBlips.Add({O.Guid,P});
                 }
+                // Map destination (Docs/MAPS.md): amber mark on the radar or its rim, name and distance below.
+                FACEPosition Dest;FString DestName;
+                const bool bOutdoors=(MyCell&0xFFFF)<0x100;
+                if(Session->GetMapDestination(Dest,DestName))
+                {
+                    const uint32 DC=uint32(Dest.CellId);
+                    if(((DC&0xFFFF)<0x100)==bOutdoors && (bOutdoors || (DC&0xFFFF0000u)==(MyCell&0xFFFF0000u)))
+                    {
+                        const double DX=((DC>>24)&0xFF)*192.0+Dest.Location.X-MX,DY=((DC>>16)&0xFF)*192.0+Dest.Location.Y-MY;
+                        const double Dist=FMath::Sqrt(DX*DX+DY*DY);
+                        const double RelX=DX*CosH-DY*SinH,RelY=DX*SinH+DY*CosH;
+                        const FVector2D Dir=FVector2D(RelX,-RelY).GetSafeNormal();
+                        const FLinearColor Amber(FColor(0xF2,0xB3,0x5A));
+                        if(Dist<=Range){const FVector2D P=RC+FVector2D(RelX,-RelY)*((RR-6)/Range);Lines(RingPts(P,7,20),FLinearColor(FColor(0x07,0x09,0x0F)),4.f);Lines(RingPts(P,7,20),Amber,2.f);}
+                        else if(!Dir.IsNearlyZero()){const FVector2D Tip=RC+Dir*(RR+10),Side(-Dir.Y,Dir.X);Shape({Tip,Tip-Dir*13+Side*8,Tip-Dir*13-Side*8},Amber,2);}
+                        const FString Where=(DestName.IsEmpty()?FString(TEXT("Destination")):DestName)+TEXT("  ")+(Dist>=1000?FString::Printf(TEXT("%.1f km"),Dist/1000):FString::Printf(TEXT("%d m"),FMath::RoundToInt(Dist)));
+                        PlateText({RC.X-RR-80,RC.Y+RR+16},{RR*2+160,20},Where,12,Amber,true);
+                    }
+                }
             }
             // You: a small arrow pointing up (the way you face).
             Shape({RC+FVector2D(0,-8),RC+FVector2D(6,7),RC+FVector2D(0,3),RC+FVector2D(-6,7)},FLinearColor(FColor(0x7B,0xE0,0xA0)),2);
@@ -382,6 +401,14 @@ int32 UACEMobileWidget::Paint(const FGeometry& G,FSlateWindowElementList& Out,in
             const FVector2D P(HeaderLeft+HeaderPitch*I,HudTop);const FVector2D Size(HeaderSize,HeaderSize);
             // No backing disc: a shadow under the mark keeps it readable.
             if(Header[I]=="Plugins")for(int32 X=0;X<2;++X)for(int32 Y=0;Y<2;++Y)Frame(P+FVector2D(18+9*X,18+9*Y),{7,7},White,1.3f);
+            else if(Header[I]=="Map")
+            {
+                // A compass rose: diamond outline with a violet north needle.
+                const FVector2D C=P+FVector2D(HeaderSize*.5f,HeaderSize*.5f);
+                Lines({C+FVector2D(0,-14),C+FVector2D(14,0),C+FVector2D(0,14),C+FVector2D(-14,0),C+FVector2D(0,-14)},White,2.2f);
+                Lines({C+FVector2D(0,-9),C+FVector2D(0,5)},ACEMobileKit::Color::Accent(),3.f);
+                Lines({C+FVector2D(-9,0),C+FVector2D(9,0)},White,1.6f);
+            }
             else if(Header[I]=="Menu")for(int32 Y=0;Y<3;++Y){Lines({P+FVector2D(17,20.5f+7*Y),P+FVector2D(37,20.5f+7*Y)},FLinearColor(0,0,0,.8f),3.f);Lines({P+FVector2D(16,19+7*Y),P+FVector2D(36,19+7*Y)},White,2.2f);}
             else Visual(Header[I],P+FVector2D(11,11),{30,30});
             if(Header[I]=="Chat" && UnreadTells>0)

@@ -160,7 +160,11 @@ void UACEMobileWidget::UpdatePreview()
         }
         else if(A.Panel==TEXT("Overcreate"))OpenPanel("Character");
         else if(!A.Panel.IsEmpty())OpenPanel(FName(*A.Panel));
-        PreviewStage=5;PreviewAt=Now+3.5;return;
+        {
+            // -ACEPreviewSettle=<seconds>: time for a page to finish loading (map terrain).
+            float Settle=3.5f;FParse::Value(FCommandLine::Get(),TEXT("ACEPreviewSettle="),Settle);
+            PreviewStage=5;PreviewAt=Now+Settle;return;
+        }
     case 5:
         if(Now<PreviewAt)return;
         if(!A.Shot.IsEmpty()){FScreenshotRequest::RequestScreenshot(A.Shot,true,false);UE_LOG(LogTemp,Display,TEXT("ACEPreview: screenshot %s"),*A.Shot);}
