@@ -99,7 +99,7 @@ TSharedRef<SWidget> SidebarToggle(TFunction<void()> OnClick,bool bOn)
     auto Glyph=SNew(SBox).WidthOverride(26).HeightOverride(20)[SNew(SBorder).BorderImage(&Frame).BorderBackgroundColor(C).Padding(FMargin(2.5f))
         [SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(7)[SNew(SBorder).BorderImage(&Pane).BorderBackgroundColor(C.CopyWithNewOpacity(.7f))]]]];
     auto P=K::Pressable(SNew(SBox).WidthOverride(44).HeightOverride(40).HAlign(HAlign_Center).VAlign(VAlign_Center)[Glyph],MoveTemp(OnClick),nullptr,10,false);
-    P->SetToolTipText(FText::FromString(K::KeyGlyphs(TEXT("Shows or hides the sidebar  ⌃⌘S"))));
+    P->SetToolTipText(FText::FromString(K::KeyGlyphs(bOn?TEXT("Hide the sidebar  ⌃⌘S"):TEXT("Show the sidebar  ⌃⌘S"))));
     return P;
 }
 }
@@ -126,10 +126,15 @@ FSlateRect UACEMobileWidget::DesktopToolRect(int32 Index)const
 FSlateRect UACEMobileWidget::DesktopVitalsRect()const{return FSlateRect(DkMargin,DkMargin,DkMargin+300*Pt,DkMargin+124*Pt);}
 FSlateRect UACEMobileWidget::DesktopTargetRect()const
 {
-    // Centred, but never under the vitals or the radar in a small window.
+    // Centred over the world you can see: never under the vitals, the radar or an open game
+    // window (it moves left of the window, so you can see what you're giving things to).
     const float W=560*Pt;
-    const float Left=FMath::Max((float(ViewSize.X)-W)*.5f,DesktopVitalsRect().Right+16*Pt);
-    const float Right=FMath::Min(Left+W,DesktopRadarCenter().X-DesktopRadarRadius()-16*Pt);
+    float Limit=DesktopRadarCenter().X-DesktopRadarRadius()-16*Pt;
+    if(!Panel.IsNone() && DesktopWindowLeft>0)Limit=FMath::Min(Limit,DesktopWindowLeft-16*Pt);
+    const float Floor=DesktopVitalsRect().Right+16*Pt;
+    const float Centre=DesktopWindowLeft>0 && !Panel.IsNone()?(Floor+Limit)*.5f:float(ViewSize.X)*.5f;
+    const float Left=FMath::Max(Centre-W*.5f,Floor);
+    const float Right=FMath::Min(Left+W,Limit);
     return FSlateRect(Left,DkMargin-6*Pt,FMath::Max(Left+160*Pt,Right),DkMargin+74*Pt);
 }
 int32 UACEMobileWidget::DesktopSlotCount()const
@@ -181,9 +186,16 @@ FSlateRect UACEMobileWidget::DesktopChatRect()const
 }
 FSlateRect UACEMobileWidget::DesktopPromptRect()const
 {
-    // "R  Talk to Society Greeter", centred above the bar.
+    // "R  Talk to Society Greeter", centred above the bar, or over the world left of an
+    // open game window.
     const FSlateRect First=DesktopSlotRect(0);
-    const float W=420*Pt,CX=float(ViewSize.X)*.5f;
+    float W=420*Pt,CX=float(ViewSize.X)*.5f;
+    if(!Panel.IsNone() && DesktopWindowLeft>0 && CX+W*.5f>DesktopWindowLeft-16*Pt)
+    {
+        // Between the chat and the window (the text shortens if the gap is narrow).
+        const float L=DesktopChatRect().Right+16*Pt,R=DesktopWindowLeft-16*Pt;
+        W=FMath::Clamp(R-L,120*Pt,W);CX=(L+R)*.5f;
+    }
     return FSlateRect(CX-W*.5f,First.Top-18*Pt-34*Pt,CX+W*.5f,First.Top-18*Pt);
 }
 FString UACEMobileWidget::DesktopSlotKey(int32 Index)const
@@ -521,20 +533,20 @@ TSharedRef<SWidget> UACEMobileWidget::DesktopSidebar()
     auto List=SNew(SVerticalBox);
     for(const auto& G:Groups)
     {
-        List->AddSlot().AutoHeight().Padding(18,18,8,4)[K::CapsText(G.Key,K::Color::Tertiary(),10.5f)];
+        List->AddSlot().AutoHeight().Padding(18,14,8,4)[K::CapsText(G.Key,K::Color::Tertiary(),10.5f)];
         for(const auto& It:G.Value)
         {
             const bool On=It.Page==Root;
             const FName Page=It.Page;
             auto Line=SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[SNew(SBox).WidthOverride(12).HAlign(HAlign_Center)[On?K::Diamond(7,K::Color::Accent()):SNullWidget::NullWidget]]
-                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[K::Text(It.Label,K::Font::Serif(1,21),On?K::Color::Label():K::Color::Accent())];
-            auto Row=SNew(SBox).HeightOverride(46).VAlign(VAlign_Center).Padding(FMargin(10,0))[Line];
+                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[K::Text(It.Label,K::Font::Serif(1,19),On?K::Color::Label():K::Color::Accent())];
+            auto Row=SNew(SBox).HeightOverride(40).VAlign(VAlign_Center).Padding(FMargin(10,0))[Line];
             TSharedRef<SWidget> Item=On?StaticCastSharedRef<SWidget>(Row):K::Pressable(Row,[this,Page](){PanelStack.Reset();Panel=NAME_None;OpenPanel(Page);},nullptr,0,false);
             List->AddSlot().AutoHeight().Padding(8,0)[Item];
         }
     }
-    return SNew(SScrollBox).Style(&K::FadeScrollStyle()).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(0,8,0,16)[List];
+    return SNew(SScrollBox).Style(&K::FadeScrollStyle()).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(0,0,0,16)[List];
 }
 
 void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subtitle,TSharedRef<SWidget> Body,TFunction<void()> OnClose,TSharedPtr<SWidget> Accessory,bool bWide,bool bModal,bool bAlert,bool bScroll,bool bForm)
@@ -557,28 +569,35 @@ void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subt
         Content=NewScroll.ToSharedRef();
     }
     SheetScroll=NewScroll;SheetScrollPage=Panel;SheetSlide.Reset();
-    // Title bar: close dot, back, title and subtitle (left-aligned, as in macOS 26), accessory.
+    // Title bar (one layout for every window): a back link naming where it goes, above the
+    // title and subtitle; the page's accessory; and the close x in the window's top-right
+    // corner, where a window's close button is expected. Esc and ⌘W also close.
     auto Bar=SNew(SHorizontalBox);
     const bool Dialog=bModal || bAlert || bForm;
-    if(!Dialog || bForm)Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,14,0)[K::CloseDot(OnClose)];
-    if(!Dialog)Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,0)
-        [SidebarToggle([this](){if(Settings){Settings->bSidebar=!Settings->bSidebar;Settings->SaveConfig();}BuildPanel();},Settings && Settings->bSidebar)];
+    auto Titles=SNew(SVerticalBox);
     if(!Dialog && PanelStack.Num()>1)
     {
-        FString Prev=PanelStack[PanelStack.Num()-2].ToString();
+        const FName PrevPage=PanelStack[PanelStack.Num()-2];
+        FString Prev=PrevPage.ToString();
         if(Prev.StartsWith(TEXT("Plugin:")))Prev=TEXT("Plugins");
-        Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,0)[K::ToolButton(TEXT("‹"),TEXT("Goes back to ")+Prev+TEXT("  ⌘["),[this](){Back();},40)];
+        else if(PrevPage=="Combat settings")Prev=TEXT("Combat");
+        else if(PrevPage=="Quick")Prev=TEXT("Travel and emotes");
+        Titles->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(-4,0,0,2)[K::BackLink(Prev,[this](){Back();},TEXT("Back to ")+Prev+TEXT("  ⌘["))];
     }
-    auto Titles=SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[K::Text(Title,K::Font::Serif(1,34),K::Color::Label())];
+    Titles->AddSlot().AutoHeight()[K::Text(Title,K::Font::Serif(1,34),K::Color::Label())];
     if(!Subtitle.IsEmpty())Titles->AddSlot().AutoHeight()[K::Text(Subtitle,K::Font::Italic(19),K::Color::Secondary())];
-    Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(4,0,0,0)[Titles];
+    Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Titles];
     if(Accessory)Bar->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[Accessory.ToSharedRef()];
+    if(!Dialog || bForm)Bar->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(12,-6,-10,0)[K::CloseButton(OnClose)];
     auto Main=SNew(SVerticalBox);
+    auto ToggleSidebar=[this](){if(Settings){Settings->bSidebar=!Settings->bSidebar;Settings->SaveConfig();}BuildPanel();};
     if(!Dialog && !(Settings && Settings->bSidebar))
     {
-        // Without the sidebar: the main windows as words across the top, the open one underlined.
+        // Without the sidebar: the main windows as words across the top, the open one underlined,
+        // after the button that brings the sidebar back (where the sidebar would be).
         const FName Root=PanelStack.IsEmpty()?Panel:PanelStack[0];
         auto Tabs=SNew(SHorizontalBox);
+        Tabs->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(-12,0,14,0)[SidebarToggle(ToggleSidebar,false)];
         const TPair<FName,const TCHAR*> Items[]={{"Inventory",TEXT("Inventory")},{"Character",TEXT("Character")},{"Spellbook",TEXT("Spellbook")},
             {"Buffs",TEXT("Buffs")},{"Fellowship",TEXT("Social")},{"Options",TEXT("Settings")}};
         for(const auto& It:Items)
@@ -601,21 +620,26 @@ void UACEMobileWidget::ShowDesktopSheet(const FString& Title,const FString& Subt
         const float W=bForm?820.f:bAlert?620.f:820.f;
         Overlay->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0,40)
             [SNew(SBox).WidthOverride(W).MaxDesiredHeight(float(View.Y)-80)[K::Material(Main,26,FMargin(0,0,0,16),true,K::Color::MaterialThick())]];
-        PanelCloseAt=0;
+        PanelCloseAt=0;DesktopWindowLeft=0;
         PanelHost->SetContent(SNew(SDPIScaler).DPIScale(Scale)[Overlay]);
         PanelHost->SetVisibility(EVisibility::Visible);
         return;
     }
     // Game window: anchored right, inset from the edges, above the action bar so the
     // bar stays usable. The world stays clickable around it; walking keeps working.
+    // Narrow enough to leave the middle of the screen (and the target bar, which moves
+    // into the visible world) in view, as retail's side panels did.
     const bool Sidebar=Settings && Settings->bSidebar;
-    const float ContentW=960.f,SideW=Sidebar?300.f:0.f; // one size for every page, so tabs don't jump
+    const float ContentW=860.f,SideW=Sidebar?270.f:0.f; // one size for every page, so tabs don't jump
     const float W=FMath::Min(ContentW+SideW,float(View.X)-2*DkMargin);
+    DesktopWindowLeft=float(View.X)-DkMargin-W;
     auto Frame=SNew(SHorizontalBox);
     if(Sidebar)
     {
-        // Sidebar: regular glass, a shade lighter than the window, concentric with its corner.
-        Frame->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(SideW)[DesktopSidebar()]];
+        // Sidebar: its hide button sits on it, at the top, next to what it hides.
+        Frame->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(SideW)[SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(6,10,0,0)[SidebarToggle(ToggleSidebar,true)]
+            +SVerticalBox::Slot().FillHeight(1)[DesktopSidebar()]]];
         Frame->AddSlot().AutoWidth()[K::Hairline(K::Color::Stroke(),1,true)];
     }
     Frame->AddSlot().FillWidth(1)[Main];

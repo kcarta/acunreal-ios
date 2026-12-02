@@ -775,13 +775,45 @@ TSharedRef<SWidget> ToolButton(const FString& Glyph,const FString& Help,TFunctio
     if(!Help.IsEmpty())P->SetToolTipText(FText::FromString(KeyGlyphs(Help)));
     return P;
 }
-TSharedRef<SWidget> CloseDot(TFunction<void()> OnClick)
+namespace
 {
-    // "Esc · Close" in small capitals: the codex has no traffic lights.
-    auto P=SNew(SKitPressable).Radius(0).Filled(false).HitPad(FMargin(4))
-        [SNew(SBox).HeightOverride(36).VAlign(VAlign_Center).Padding(FMargin(6,0))[CapsText(TEXT("Esc · Close"),Color::Accent(),11)]];
+    /** Two crossed strokes (drawn, so it doesn't depend on a font having the glyph). */
+    class SKitCross : public SLeafWidget
+    {
+    public:
+        SLATE_BEGIN_ARGS(SKitCross){}SLATE_ARGUMENT(float,Size)SLATE_ARGUMENT(FLinearColor,Color)SLATE_END_ARGS()
+        void Construct(const FArguments& A){Size=A._Size;Color=A._Color;}
+        virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(Size,Size);}
+        virtual int32 OnPaint(const FPaintArgs&,const FGeometry& Geo,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool)const override
+        {
+            const FVector2D S=Geo.GetLocalSize();const float In=1.5f;
+            const FLinearColor C=Color*Style.GetColorAndOpacityTint();
+            FSlateDrawElement::MakeLines(Out,Layer,Geo.ToPaintGeometry(),TArray<FVector2D>{{In,In},{S.X-In,S.Y-In}},ESlateDrawEffect::None,C,true,2.4f);
+            FSlateDrawElement::MakeLines(Out,Layer,Geo.ToPaintGeometry(),TArray<FVector2D>{{S.X-In,In},{In,S.Y-In}},ESlateDrawEffect::None,C,true,2.4f);
+            return Layer;
+        }
+    private:
+        float Size=16;FLinearColor Color=FLinearColor::White;
+    };
+}
+TSharedRef<SWidget> CloseButton(TFunction<void()> OnClick)
+{
+    auto P=SNew(SKitPressable).Radius(ControlRadius).Filled(false)
+        [SNew(SBox).WidthOverride(52).HeightOverride(52).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SKitCross).Size(20).Color(Color::Label())]];
     P->OnTap=MoveTemp(OnClick);
-    P->SetToolTipText(FText::FromString(KeyGlyphs(TEXT("Closes this window  ⌘W"))));
+    P->SetToolTipText(FText::FromString(KeyGlyphs(TEXT("Close  Esc"))));
+    return P;
+}
+TSharedRef<SWidget> BackLink(const FString& To,TFunction<void()> OnClick,const FString& Help)
+{
+    // The chevron and the destination, in the press colour, so it reads as navigation and
+    // never as one of the page's actions.
+    auto P=SNew(SKitPressable).Radius(ControlRadius).Filled(false).HitPad(FMargin(0,2))
+        [SNew(SBox).MinDesiredHeight(34).VAlign(VAlign_Center).Padding(FMargin(4,0,10,0))[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,2)[Text(TEXT("‹"),Font::Serif(1,26),Color::Accent())]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(To,Font::Serif(1,19),Color::Accent())]]];
+    P->OnTap=MoveTemp(OnClick);
+    P->SetToolTipText(FText::FromString(KeyGlyphs(Help.IsEmpty()?TEXT("Back to ")+To:Help)));
     return P;
 }
 TSharedRef<SWidget> MenuList(const FString& Title,const TArray<FMenuAction>& Actions)

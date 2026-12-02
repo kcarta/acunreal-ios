@@ -650,6 +650,7 @@ void UACEMobileWidget::UpdateMobile()
         {
             const auto V=Client->GetPlayerVitals();
             Key=HashCombine(GetTypeHash(Client->GetSession()?Client->GetSession()->GetInventoryDataRevision():0),HashCombine(GetTypeHash(V.AvailableExperience),GetTypeHash(V.AvailableSkillCredits)));
+            Key=HashCombine(Key,GetTypeHash(Client->GetSelectedObject().Guid)); // the card's "Give to <target>"
         }
         // Not the inventory revision: it also moves on every owned item's mana tick.
         else if(Panel=="Character")Key=CharacterKey();

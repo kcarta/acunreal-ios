@@ -147,7 +147,8 @@ void UACEMobileWidget::UpdatePreview()
             DesktopHoverName=FName(TEXT("Target#-1"));
         }
         else if(A.Panel==TEXT("Tooltip")){const FSlateRect R=DesktopToolRect(0);DesktopPointerMove(R.GetCenter());DesktopHoverSince=Now-2;}
-        else if((A.Panel==TEXT("Inspect") || A.Panel==TEXT("Target") || A.Panel==TEXT("Context") || A.Panel==TEXT("Combat")) && PC && !Client->GetSelectedObject().Guid && !PageInts.Contains("PreviewTarget"))
+        else if((A.Panel==TEXT("Inspect") || A.Panel==TEXT("Target") || A.Panel==TEXT("Context") || A.Panel==TEXT("Combat") || FParse::Param(FCommandLine::Get(),TEXT("ACEPreviewTarget")))
+            && PC && !Client->GetSelectedObject().Guid && !PageInts.Contains("PreviewTarget"))
         {
             // Select something to inspect: the nearest NPC or creature (tried once).
             PageInts.Add("PreviewTarget",1);
@@ -159,7 +160,18 @@ void UACEMobileWidget::UpdatePreview()
             PreviewAt=Now+1.5;return;
         }
         else if(A.Panel==TEXT("Overcreate"))OpenPanel("Character");
-        else if(!A.Panel.IsEmpty())OpenPanel(FName(*A.Panel));
+        else if(!A.Panel.IsEmpty())
+        {
+            // "Inventory/Inspect" opens pages in turn, so the last one is pushed (back link shown).
+            TArray<FString> Chain;A.Panel.ParseIntoArray(Chain,TEXT("/"));
+            for(const FString& Page:Chain)OpenPanel(FName(*Page));
+            // -ACEPreviewItem: Inventory with the first item in the main pack chosen (its card).
+            if(A.Panel==TEXT("Inventory") && FParse::Param(FCommandLine::Get(),TEXT("ACEPreviewItem")))
+            {
+                const auto Items=Client->GetPackItems(Client->GetPlayerGuid());
+                if(!Items.IsEmpty()){InvItem=Items[0].Guid;Client->SendIdentifyObject(InvItem);RefreshInventoryCard();}
+            }
+        }
         {
             // -ACEPreviewSettle=<seconds>: time for a page to finish loading (map terrain).
             float Settle=3.5f;FParse::Value(FCommandLine::Get(),TEXT("ACEPreviewSettle="),Settle);

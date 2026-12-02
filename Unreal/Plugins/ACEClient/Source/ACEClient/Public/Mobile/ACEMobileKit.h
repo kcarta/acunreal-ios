@@ -178,8 +178,10 @@ namespace ACEMobileKit
         TFunction<void()> OnCommit = nullptr, bool bSecret = false, float Height = 44.f);
     /** Mac: a borderless round toolbar / title-bar button with a glyph and a help tag. */
     ACECLIENT_API TSharedRef<SWidget> ToolButton(const FString& Glyph, const FString& Help, TFunction<void()> OnClick, float Size = 44.f, bool bSelected = false);
-    /** Mac: traffic-light close button (red dot, x on hover). */
-    ACECLIENT_API TSharedRef<SWidget> CloseDot(TFunction<void()> OnClick);
+    /** Mac: the window's close button, an x in its top-right corner (help tag: "Close  Esc"). */
+    ACECLIENT_API TSharedRef<SWidget> CloseButton(TFunction<void()> OnClick);
+    /** "‹ Inventory": a back link naming where it goes, above the title it leaves. */
+    ACECLIENT_API TSharedRef<SWidget> BackLink(const FString& To, TFunction<void()> OnClick, const FString& Help = FString());
 
     /** Context menu action list (shown in a modal popover by the HUD). */
     struct FMenuAction { FString Label; FString Icon; bool bDestructive = false; TFunction<void()> Run; };

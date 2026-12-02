@@ -437,6 +437,8 @@ TSharedRef<SWidget> UACEMobileWidget::ItemCard(const FACEWorldObject& Item)
     UTexture2D* Bg=R?R->ResolveItemBackground(Item.ItemType,Item.IconUnderlayId):nullptr;
     UTexture2D* Fg=R?R->ResolveItemForeground(Item.IconId,Item.IconOverlayId,Item.UiEffects,false,Item.Structure,Item.MaxStructure):nullptr;
     auto Card=SNew(SVerticalBox);
+    // Navigation first, apart from the actions: back to the worn list this card replaced.
+    Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(-4,0,0,6)[K::BackLink(TEXT("Worn items"),[this](){InvItem=0;RefreshInventoryCard();})];
     Card->AddSlot().AutoHeight()[SNew(SHorizontalBox)
         +SHorizontalBox::Slot().AutoWidth()[K::GridCell(Bg,Fg,Item.StackSize>1?FString::FromInt(Item.StackSize):FString(),false,64,[](){},nullptr)]
         +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(10,0,0,0)[SNew(SVerticalBox)
@@ -461,9 +463,15 @@ TSharedRef<SWidget> UACEMobileWidget::ItemCard(const FACEWorldObject& Item)
     Add(Item.CurrentWieldedLocation?TEXT("Take off"):Wearable?TEXT("Wear"):TEXT("Use"),K::EButton::Primary,[this,B,Guid](){if(B)B->UseInventoryItem(Guid);K::Haptic(K::EHaptic::Medium);BuildPanel();});
     if(Wearable && !Item.CurrentWieldedLocation)Add(TEXT("Compare with what I wear"),K::EButton::Secondary,[this,Guid](){CompareItem=Guid;OpenPanel("Compare");});
     Add(TEXT("Full appraisal"),K::EButton::Secondary,[this,Guid](){Client->SelectObject(Guid);OpenPanel("Inspect");});
-    Add(TEXT("Give to my target"),K::EButton::Secondary,[this,Guid](){const int32 Target=Client->GetSelectedObject().Guid;if(Target && Target!=Guid){Client->SendGiveObjectRequest(Target,Guid,0);InvItem=0;BuildPanel();}else LocalLine(TEXT("Select who to give it to first: tap them in the world."));});
+    {
+        // Name who gets it (the target bar stays in view beside the window). The card refreshes
+        // when the selection changes (Inventory refresh key).
+        const FACESelectedObject Sel=Client->GetSelectedObject();
+        const bool HasTarget=Sel.Guid && Sel.Guid!=Guid && Sel.Guid!=Client->GetPlayerGuid() && !Sel.Name.IsEmpty();
+        const FString Label=HasTarget?FString::Printf(TEXT("Give to %s"),*Sel.Name):FString(TEXT("Give: select someone first"));
+        Actions->AddSlot().AutoHeight().Padding(0,3)[K::Button(Label,[this,Guid,Target=Sel.Guid](){Client->SendGiveObjectRequest(Target,Guid,0);InvItem=0;BuildPanel();},K::EButton::Secondary,HasTarget)];
+    }
     Add(TEXT("Drop"),K::EButton::Destructive,[this,B,Guid,Stack=Item.StackSize](){if(B)B->DropInventoryAmount(Guid,FMath::Max(1,Stack));InvItem=0;K::Haptic(K::EHaptic::Warning);BuildPanel();});
     Card->AddSlot().AutoHeight().Padding(0,8,0,0)[Actions];
-    Card->AddSlot().AutoHeight().Padding(0,6,0,0)[K::Button(TEXT("Back to worn items"),[this](){InvItem=0;RefreshInventoryCard();},K::EButton::Plain)];
     return Card;
 }

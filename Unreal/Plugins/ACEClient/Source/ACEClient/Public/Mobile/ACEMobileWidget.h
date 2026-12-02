@@ -240,6 +240,7 @@ private:
     TSharedPtr<SBox> MenuHost;          // context menu popover
     bool bMenuOpen=false;
     FVector2D PanelBuiltSize=FVector2D::ZeroVector,PanelBuiltScreen=FVector2D::ZeroVector; // sizes the open window was laid out for
+    float DesktopWindowLeft=0; // left edge of the open game window in HUD units (0: none or a centred dialog)
     int32 DesktopPaint(const FGeometry& G,FSlateWindowElementList& Out,int32 Layer) const;
     /** HUD element under a point: "Vitals", "Target", "TargetPrev", "TargetNext", "Radar", "Tool"(slot),
      *  "Slot"(slot), "Stance", "Height"(slot), "Attack", "Buff"(slot), "Heal". */
