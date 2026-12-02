@@ -103,6 +103,7 @@ The HUD floats over the world with text shadows and no panels (`DesktopPaint` in
   - **Title bar:** "Esc · Close", then ‹ back when a page is pushed, the page title in serif and an italic subtitle, with the page's accessory at the trailing edge, over a gold hairline.
   - **Content:** the iPhone page itself.
   - **Keys:** ⌘W or Esc closes; ⌘[ goes back.
+- **Inventory packs:** every pack is shown as its own icon (the main pack as retail's backpack), never as a numbered tab, because which pack it is matters. Each has a fill meter and "count/capacity" under it (amber when full); the open pack has the violet ring, and its name and "N of M slots" head the grid. Cells are 50 units on the Mac and 58 on iPhone, wrapping to a second row if needed.
 - The window doesn't block movement: you can walk with Inventory open. Only typing in a text field stops the movement keys.
 - **Game menu (Esc with nothing open):** a centred dialog with Resume, Inventory and character, Settings… (⌘,), Keyboard shortcuts, Log out, and Quit AC (⌘Q).
 - **Modal:** Characters, Create character, confirmations and Log out use a centred dialog over a 35% dim. Esc cancels.

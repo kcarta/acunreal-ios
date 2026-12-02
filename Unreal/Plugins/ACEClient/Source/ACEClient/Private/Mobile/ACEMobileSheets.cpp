@@ -3,6 +3,7 @@
 // inside the same side sheet (see BuildPanel).
 #include "Mobile/ACEMobileWidget.h"
 #include "Mobile/ACEMobileKit.h"
+#include "Mobile/ACEMobileSettings.h"
 #include "ACEPlayerController.h"
 #include "ACEClientSubsystem.h"
 #include "ACEDatSubsystem.h"
@@ -196,16 +197,46 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         // Burden as a share of capacity (150 per point of Strength, as in retail).
         const int32 Capacity=FMath::Max(1,150*Client->GetPlayerVitals().GetAttributeCurrent(1));
         const float Load=float(Burden)/Capacity;
-        Subtitle=FString::Printf(TEXT("%d items here"),Items.Num());
+        Subtitle=FString::Printf(TEXT("%d packs"),Packs.Num()+1);
         Accessory=SNew(SBox).WidthOverride(170).VAlign(VAlign_Center)[SNew(SVerticalBox)
             +SVerticalBox::Slot().AutoHeight()[K::CapsText(FString::Printf(TEXT("Burden %d%%"),FMath::RoundToInt(Load*100)),Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Label(),10.5f)]
             +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(6)[SNew(SOverlay)
                 +SOverlay::Slot()[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,K::Color::Fill())]
                 +SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(170*FMath::Clamp(Load,0.f,1.f))[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Tertiary())]]]]];
-        // Pack tabs: main pack plus side packs.
-        // Short tab labels, so seven tabs never truncate on an iPhone: "Main 1 2 3 …".
-        TArray<FString> Tabs={Packs.Num()>2?TEXT("Main"):TEXT("Main pack")};int32 Selected=0;
-        for(int32 I=0;I<Packs.Num();++I){Tabs.Add(Packs.Num()>2?FString::FromInt(I+1):FString::Printf(TEXT("Pack %d"),I+1));if(Packs[I].Guid==InvPack)Selected=I+1;}
+        // Pack strip: each pack shown as itself (its own icon), so you can tell a pouch from a
+        // sack at a glance, with how full it is. The main pack uses retail's backpack art.
+        auto Strip=SNew(SWrapBox).UseAllottedSize(true);
+        FString OpenName=TEXT("Main pack");int32 OpenCap=102;
+        {
+            FACEWorldObject MeObj;
+            if(Client->GetWorldObject(Me,MeObj) && MeObj.ItemsCapacity>0)OpenCap=MeObj.ItemsCapacity;
+        }
+        // Pointer-sized on the Mac; a full touch target on iPhone (the strip wraps if it must).
+        const float PackSize=ACEMobile::IsDesktopUI()?50.f:58.f;
+        auto PackCell=[&](int32 Guid,UTexture2D* Bg,UTexture2D* Fg,int32 Count,int32 Cap,const FString& Name)
+        {
+            const bool bOpen=(Guid==Me?0:Guid)==InvPack;
+            const float Fill=FMath::Clamp(float(Count)/FMath::Max(1,Cap),0.f,1.f);
+            const FLinearColor MeterColor=Count>=Cap?K::Color::Warning():bOpen?K::Color::Accent():K::Color::Tertiary();
+            if(bOpen){OpenName=Name;OpenCap=Cap;}
+            Strip->AddSlot().Padding(3,3,3,6)[SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()[K::GridCell(Bg,Fg,FString(),bOpen,PackSize,
+                    [this,Guid,Me](){InvPack=Guid==Me?0:Guid;InvItem=0;BuildPanel();})]
+                // A thin fill meter under each pack, amber when it is full.
+                +SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)[SNew(SBox).WidthOverride(PackSize).HeightOverride(4)[SNew(SOverlay)
+                    +SOverlay::Slot()[K::Material(SNullWidget::NullWidget,0,FMargin(0),false,K::Color::Fill())]
+                    +SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(PackSize*Fill)[K::Material(SNullWidget::NullWidget,0,FMargin(0),false,MeterColor)]]]]
+                +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,2,0,0)[K::Text(FString::Printf(TEXT("%d/%d"),Count,Cap),K::Font::Caption(),Count>=Cap?K::Color::Warning():bOpen?K::Color::Label():K::Color::Secondary())]];
+        };
+        {
+            FACEWorldObject MainStyle;MainStyle.ItemType=ACEItemType::Container;
+            PackCell(Me,R?R->ResolveItemBackground(MainStyle.ItemType,0):nullptr,R?R->ResolveItemForeground(0x06004CF7u,0,0,false,0,0):nullptr,
+                Client->GetPackItems(Me).Num(),OpenCap,TEXT("Main pack"));
+        }
+        for(const auto& P:Packs)
+            PackCell(P.Guid,R?R->ResolveItemBackground(P.ItemType,P.IconUnderlayId):nullptr,
+                R?R->ResolveItemForeground(P.IconId,P.IconOverlayId,P.UiEffects,false,P.Structure,P.MaxStructure):nullptr,
+                Client->GetPackItems(P.Guid).Num(),P.ItemsCapacity>0?P.ItemsCapacity:24,ACERetailObjectNames::Name(P));
         auto Grid=SNew(SWrapBox).UseAllottedSize(true);
         auto Cell=[&](const FACEWorldObject& Item)
         {
@@ -217,7 +248,11 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         };
         for(const auto& Item:Items)Cell(Item);
         auto Right=SNew(SVerticalBox)
-            +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[K::Segmented(Tabs,Selected,[this,Packs](int32 I){InvPack=I==0?0:Packs[I-1].Guid;InvItem=0;BuildPanel();})]
+            +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Strip]
+            // What is open, in words: the pack's own name and how many slots it has.
+            +SVerticalBox::Slot().AutoHeight().Padding(4,0,4,8)[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Bottom)[K::Text(OpenName,K::Font::Headline(),K::Color::Label())]
+                +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(8,0,0,0)[K::Text(FString::Printf(TEXT("%d of %d slots"),Items.Num(),OpenCap),K::Font::Footnote(),Items.Num()>=OpenCap?K::Color::Warning():K::Color::Secondary())]]
             +SVerticalBox::Slot().AutoHeight()[Grid]
             +SVerticalBox::Slot().AutoHeight().Padding(4,10,4,0)[K::Text(TEXT("Tap an item for its card. Long-press to use or wear it right away."),K::Font::Footnote(),K::Color::Tertiary(),true)];
         // Left: the item card, or what you are wearing.
