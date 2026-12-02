@@ -86,11 +86,34 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildMapPage(FString& Subtitle, TSharedPtr
 
     // ---- Where you are, and where you're heading (live)
     TWeakPtr<FACESession> Weak = Session;
-    auto Status = SNew(SHorizontalBox)
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(TEXT("You"), K::Color::Tertiary(), 10)]
-        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 22, 0)[SNew(STextBlock).Font(K::Font::Footnote()).ColorAndOpacity(K::Color::Label())
+    auto Status = SNew(SHorizontalBox);
+    if (bPlace)
+    {
+        // Level picker: explored levels only, top first ("Level 2 of 3 found", never the real total).
+        TWeakPtr<SACEMap> WeakMap = MapView;
+        auto Step = [this, H](const FString& Label, int32 Dir) -> TSharedRef<SWidget>
+        { return K::Button(Label, [this, Dir]() { MapView->StepLevel(Dir); }, K::EButton::Plain, true, H); };
+        Status->AddSlot().AutoWidth().VAlign(VAlign_Center)[Step(TEXT("Up"), -1)];
+        Status->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0)[SNew(STextBlock).Font(K::Font::Serif(1, bPhone ? 18 : 17)).ColorAndOpacity(K::Color::Label())
+            .Text_Lambda([WeakMap]()
+            {
+                auto M = WeakMap.Pin(); if (!M) return FText::GetEmpty();
+                const auto L = M->LevelView();
+                if (!L.bReady) return FText::FromString(TEXT("Reading levels…"));
+                if (L.Count <= 1) return FText::FromString(TEXT("One level found"));
+                FString S = FString::Printf(TEXT("Level %d of %d found"), L.Shown, L.Count);
+                if (L.Shown != L.Yours) S += FString::Printf(TEXT(" · you're on %d"), L.Yours);
+                return FText::FromString(S);
+            })];
+        Status->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 22, 0)[Step(TEXT("Down"), 1)];
+    }
+    else
+    {
+        Status->AddSlot().AutoWidth().VAlign(VAlign_Center)[K::CapsText(TEXT("You"), K::Color::Tertiary(), 10)];
+        Status->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 22, 0)[SNew(STextBlock).Font(K::Font::Footnote()).ColorAndOpacity(K::Color::Label())
             .Text_Lambda([Weak]() { auto S = Weak.Pin(); if (!S) return FText::GetEmpty(); const FACEPosition& P = S->GetPlayerPosition();
                 return FText::FromString((uint32(P.CellId) & 0xFFFF) >= 0x100 ? FString(TEXT("Indoors")) : SACEMap::CoordinatesText(P)); })];
+    }
     FACEPosition Dest; FString DestName;
     if (Session->GetMapDestination(Dest, DestName))
     {

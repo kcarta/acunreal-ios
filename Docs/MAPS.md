@@ -100,6 +100,19 @@ Server answers with **MapState**. At most 200 pins per character.
   character has stood in. Your floor is bright, other floors recede, the room you are in is
   violet. Amber dashes across a doorway mean an exit into a room you have not entered. The
   explored count never shows a total (that would spoil the size of the place).
+- **Levels:** each room gets one height (the area-weighted median of its floor). Flat rooms
+  form height bands (a new band at every 2.5 m gap); walking down from the top, a band joins
+  the current level unless one of its rooms lies over or under a room already on it, so a long
+  sloping tunnel stays one level and a spiral tower gets a new level each time it passes over
+  itself. Rooms whose floor climbs more than 2.5 m are ramps or stairs: they belong to every
+  level they reach and are shaded along the slope (light at the top). Only the shown level is
+  drawn, plus the explored level below as a faint outline; levels above never (they would cover
+  it). ▲ / ▼ mark doorways and ramp ends that lead to another level (amber when the room
+  beyond is unexplored, which shows only the direction, never its shape). The picker (Up /
+  Down, "Level 2 of 3 found") steps through explored levels only; looking at another level
+  hides your arrow and shows a hollow ring where you are; Find me returns to your level.
+  Measured with the harness: Bellig Tower 10 levels, Halls of Metos 7, Catacombs of Ithaenc 9,
+  Mines of Despair (Beyond) 5.
 - **Controls:** drag to pan; scroll (Mac) or pinch (iPhone) to zoom; click or tap a marker or
   spot for its card: Set destination / Clear destination, Pin it (named) / Remove pin.
   Search finds pins, towns, portals and lifestones, or jumps to typed coordinates.
@@ -112,7 +125,9 @@ Server answers with **MapState**. At most 200 pins per character.
 - **Local copy:** `Saved/Maps/<host>_<port>_<account>_<character>.json` per device.
 - **Screenshot harness:** `-ACEPreviewPanel=Map` with `-ACEPreviewMapWorld`,
   `-ACEPreviewMapFind=<name>` (selects it and makes it the destination),
-  `-ACEPreviewMapExplore=<metres>` (marks nearby rooms explored for the preview character) and
+  `-ACEPreviewMapExplore=<metres>` (marks rooms within that 3D distance explored for the preview character),
+  `-ACEPreviewMapLandblock=<hex>` [`-ACEPreviewMapCell=<hex>`] (draw another place, standing in a room
+  on its middle level), `-ACEPreviewMapStep=<n>` (look n levels down) and
   `-ACEPreviewSettle=<seconds>` (wait before the shot, for terrain tiles).
 
 ## Server

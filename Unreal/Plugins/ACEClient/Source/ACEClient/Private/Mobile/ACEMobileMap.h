@@ -52,6 +52,12 @@ public:
     /** "12 rooms explored" (never the total, which would spoil the size of the place). */
     FString ExploredSummary() const;
 
+    /** Levels of this place: rooms grouped by floor height; only levels with an explored room count. */
+    struct FLevelView { int32 Shown = 0, Count = 0, Yours = 0; bool bReady = false; };
+    FLevelView LevelView() const;        // 1-based, top level first
+    void StepLevel(int32 Direction);     // -1 up, +1 down (explored levels only)
+    void FollowLevel() { ViewLevel = INDEX_NONE; }
+
     /** Search results: towns, places and pins whose name contains Text. */
     TArray<FSelection> Search(const FString& Text, int32 Max) const;
 
@@ -90,7 +96,7 @@ private:
     // View
     bool bPlace = false;            // showing the indoor place rather than Dereth
     bool bFollowIndoors = true;     // switch to the place automatically on entering one
-    double WorldZoom = 8, PlaceZoom = 3;
+    double WorldZoom = 8, PlaceZoom = 6;
     FVector2D WorldPan = FVector2D::ZeroVector, PlacePan = FVector2D::ZeroVector;
     FVector2D LastSize = FVector2D(600, 420);
     bool bCenterPending = true;
@@ -138,6 +144,21 @@ private:
     FString NearestTown(FVector2D Point) const;
     FString PlaceDetail(const FACEMapPlace& Place) const;
     double PreviewExplore = 0; FString PreviewFind;   // screenshot harness only
+    uint32 PreviewLandblock = 0; uint16 PreviewCell = 0; int32 PreviewStep = 0;
+
+    // Levels: each room gets one height (area-weighted median of its floor); rooms are grouped
+    // where heights leave a gap. Ramps and stairs (rooms whose floor climbs more than a storey's
+    // step) belong to every level they reach, so they are never cut in half.
+    struct FCellInfo { double Z = 0, ZMin = 0, ZMax = 0; bool bRamp = false; FVector Center, Low, High; TArray<int32, TInlineAllocator<2>> Levels; };
+    TMap<uint16, FCellInfo> CellInfo;
+    TArray<double> LevelZ;               // top first
+    bool bLevelsReady = false;
+    int32 ViewLevel = INDEX_NONE;        // INDEX_NONE follows you
+    void BuildLevels();
+    int32 PlayerLevel() const;
+    TArray<int32> FoundLevels() const;
+    int32 ShownLevel() const;
+    bool OnLevel(uint16 Cell, int32 Level) const { const FCellInfo* I = CellInfo.Find(Cell); return I && I->Levels.Contains(Level); }
     TSet<uint16> Explored;          // explored cells of PlaceLandblock (low 16 bits)
     uint64 ExploredRevision = 0;
 };

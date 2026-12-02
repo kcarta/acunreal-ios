@@ -15,6 +15,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 #include "Misc/CommandLine.h"
+#include "Algo/Reverse.h"
 #include "Misc/Parse.h"
 
 namespace K = ACEMobileKit;
@@ -107,6 +108,12 @@ void SACEMap::Construct(const FArguments& Args)
     // Screenshot harness: -ACEPreviewMapWorld, -ACEPreviewMapExplore=<metres>, -ACEPreviewMapFind=<name>.
     FParse::Value(FCommandLine::Get(), TEXT("ACEPreviewMapExplore="), PreviewExplore);
     FParse::Value(FCommandLine::Get(), TEXT("ACEPreviewMapFind="), PreviewFind);
+    // -ACEPreviewMapLandblock=01D4 [-ACEPreviewMapCell=0123]: draw another place, standing in that cell.
+    FString Hex;
+    if (FParse::Value(FCommandLine::Get(), TEXT("ACEPreviewMapLandblock="), Hex)) PreviewLandblock = FParse::HexNumber(*Hex) << 16;
+    if (FParse::Value(FCommandLine::Get(), TEXT("ACEPreviewMapCell="), Hex)) PreviewCell = uint16(FParse::HexNumber(*Hex));
+    FParse::Value(FCommandLine::Get(), TEXT("ACEPreviewMapStep="), PreviewStep); // look this many levels down (or up, negative)
+    if (PreviewLandblock) { bPlace = true; PlaceLandblock = PreviewLandblock; }
     if (FParse::Param(FCommandLine::Get(), TEXT("ACEPreviewMapWorld"))) { bPlace = false; bFollowIndoors = false; }
 #endif
 }
@@ -132,6 +139,7 @@ void SACEMap::ResetPlace()
     PlaceLandblock = uint32(Player.CellId) & 0xFFFF0000u;
     Contours = FACEDungeonMapContours(); Environments.Reset();
     CellIndex = 0; CellCount = 0; NextCellRetry = 0; ExploredRevision = 0; Explored.Reset();
+    CellInfo.Reset(); LevelZ.Reset(); bLevelsReady = false; ViewLevel = INDEX_NONE;
     PlacePan = FVector2D::ZeroVector; bCenterPending = true;
 }
 
@@ -170,9 +178,16 @@ FACEPosition SACEMap::PositionAt(FVector2D MapPoint) const
     FACEPosition P;
     if (bPlace)
     {
-        P.CellId = int32(PlaceLandblock | 0x100);
+        // The nearest explored room on the level being shown, so a pin or destination keeps its level.
         const uint32 LX = (PlaceLandblock >> 24) & 0xFF, LY = (PlaceLandblock >> 16) & 0xFF;
-        P.Location = FVector(G.X - LX * 192.0, G.Y - LY * 192.0, Player.Location.Z);
+        const FVector2D InPlace(G.X - LX * 192.0, G.Y - LY * 192.0);
+        const int32 Shown = ShownLevel();
+        uint16 Best = uint16(uint32(Player.CellId) & 0xFFFFu); double BestD = MAX_dbl;
+        for (uint16 Cell : Explored)
+            if (const FCellInfo* I = CellInfo.Find(Cell); I && I->Levels.Contains(Shown))
+            { const double D = FVector2D::DistSquared(FVector2D(I->Center), InPlace); if (D < BestD) { BestD = D; Best = Cell; } }
+        P.CellId = int32(PlaceLandblock | Best);
+        P.Location = FVector(InPlace.X, InPlace.Y, LevelZ.IsValidIndex(Shown) ? LevelZ[Shown] : Player.Location.Z);
         return P;
     }
     const int32 Cell = 1 + FMath::Clamp(int32(Local.X / 24), 0, 7) * 8 + FMath::Clamp(int32(Local.Y / 24), 0, 7);
@@ -202,6 +217,7 @@ FACEPosition SACEMap::WorldPlayer() const
 void SACEMap::CenterOnPlayer()
 {
     const FACEPosition Me = bPlace ? Player : WorldPlayer();
+    if (bPlace) ViewLevel = INDEX_NONE;
     Pan() = FVector2D::ZeroVector;
     if (!Me.IsValid()) { if (!bPlace) WorldZoom = 1; bCenterPending = false; return; }
     const FVector2D At = Project(ACEWaypoint::Coordinates(Me), LastSize);
@@ -371,6 +387,13 @@ void SACEMap::Tick(const FGeometry& G, const double Now, const float Delta)
     UACEClientSubsystem* C = Client(); FACESession* S = C ? C->GetSession().Get() : nullptr;
     if (!S) return;
     Player = S->GetPlayerPosition();
+#if !UE_BUILD_SHIPPING
+    if (PreviewLandblock)
+    {
+        Player.CellId = int32(PreviewLandblock | (PreviewCell ? PreviewCell : 0x100));
+        if (const FCellInfo* I = CellInfo.Find(PreviewCell)) Player.Location = I->Center + FVector(0, 0, .5);
+    }
+#endif
     const bool In = IsIndoors();
     const uint32 LB = uint32(Player.CellId) & 0xFFFF0000u;
     // Follow the player in and out of places, unless they chose to look at Dereth from inside.
@@ -390,13 +413,26 @@ void SACEMap::Tick(const FGeometry& G, const double Now, const float Delta)
             if (Dat->IsCellReady() && Dat->LoadLandblockInfo(PlaceLandblock, Info)) { CellCount = FMath::Min(Info.NumCells, 4096u); ExploredRevision = 0; }
         }
         if (CellIndex < CellCount) LoadPlaceCells();
+        else if (CellCount && !bLevelsReady) BuildLevels();
 #if !UE_BUILD_SHIPPING
-        if (PreviewExplore > 0 && CellCount && CellIndex == CellCount && Contours.IsComplete())
+        if (PreviewLandblock && bLevelsReady && !PreviewCell && !LevelZ.IsEmpty())
         {
+            // Stand in a room on a middle level.
+            const int32 Mid = LevelZ.Num() / 2;
+            for (const auto& Pair : CellInfo) if (!Pair.Value.bRamp && Pair.Value.Levels.Contains(Mid)) { PreviewCell = Pair.Key; break; }
+            Player.CellId = int32(PreviewLandblock | PreviewCell);
+            if (const FCellInfo* I = CellInfo.Find(PreviewCell)) Player.Location = I->Center + FVector(0, 0, .5);
+            bCenterPending = true;
+        }
+        if (PreviewExplore > 0 && bLevelsReady && (!PreviewLandblock || PreviewCell) && Contours.IsComplete())
+        {
+            // Everything within this many metres (in 3D, so other levels too) counts as explored.
             for (const auto& T : Contours.Triangles)
-                if (FVector::Dist2D(T.A, Player.Location) < PreviewExplore && FMath::Abs(T.A.Z - Player.Location.Z) < 6) S->DebugMarkMapCellExplored(PlaceLandblock | T.Cell);
+                if (FVector::Dist(T.A, Player.Location) < PreviewExplore) S->DebugMarkMapCellExplored(PlaceLandblock | T.Cell);
             PreviewExplore = 0;
         }
+        if (PreviewStep && bLevelsReady && PreviewExplore == 0 && ExploredRevision == S->GetMapRevision())
+        { for (int32 J = 0; J < FMath::Abs(PreviewStep); ++J) StepLevel(PreviewStep > 0 ? 1 : -1); PreviewStep = 0; }
 #endif
         else if (CellCount && !Contours.IsComplete()) Contours.BuildStep();
         if (ExploredRevision != S->GetMapRevision())
@@ -428,6 +464,135 @@ void SACEMap::Tick(const FGeometry& G, const double Now, const float Delta)
 #endif
     }
     Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+void SACEMap::BuildLevels()
+{
+    bLevelsReady = true; CellInfo.Reset(); LevelZ.Reset();
+    // One height per room: the area-weighted median of its floor triangles.
+    TMap<uint16, TArray<TPair<double, double>>> Heights; // z, area
+    for (const auto& T : Contours.Triangles)
+    {
+        const double Area = FVector::CrossProduct(T.B - T.A, T.C - T.A).Size() * .5;
+        if (Area < .01) continue;
+        FCellInfo& I = CellInfo.FindOrAdd(T.Cell);
+        const bool bFirst = Heights.Find(T.Cell) == nullptr;
+        Heights.FindOrAdd(T.Cell).Add({ (T.A.Z + T.B.Z + T.C.Z) / 3, Area });
+        for (const FVector& P : { T.A, T.B, T.C })
+        {
+            if (bFirst || P.Z < I.ZMin) { I.ZMin = P.Z; I.Low = P; }
+            if (bFirst || P.Z > I.ZMax) { I.ZMax = P.Z; I.High = P; }
+        }
+        I.Center += (T.A + T.B + T.C) / 3 * Area;
+    }
+    for (auto& Pair : CellInfo)
+    {
+        auto& H = Heights[Pair.Key];
+        double Total = 0; for (const auto& E : H) Total += E.Value;
+        Pair.Value.Center /= FMath::Max(Total, .001);
+        H.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; });
+        double Run = 0; for (const auto& E : H) { Run += E.Value; if (Run >= Total * .5) { Pair.Value.Z = E.Key; break; } }
+        // A floor that climbs more than a step is a ramp or a stair.
+        Pair.Value.bRamp = Pair.Value.ZMax - Pair.Value.ZMin > 2.5;
+    }
+    // Levels exist to stop rooms covering each other on the map, so overlap decides them, not
+    // height alone. Flat rooms form height bands (a new band at every 2.5 m gap); walking down
+    // from the top, a band joins the current level unless one of its rooms lies over or under a
+    // room already on that level. A long descending tunnel stays one level; a spiral tower gets
+    // a new level each time it passes over itself.
+    TMap<uint16, FBox2D> Footprint;
+    for (const auto& T : Contours.Triangles)
+    {
+        FBox2D& B = Footprint.FindOrAdd(T.Cell, FBox2D(ForceInit));
+        for (const FVector& P : { T.A, T.B, T.C }) B += FVector2D(P);
+    }
+    for (auto& Pair : Footprint) Pair.Value = Pair.Value.ExpandBy(-.75);
+    TArray<uint16> Flat;
+    for (const auto& Pair : CellInfo) if (!Pair.Value.bRamp) Flat.Add(Pair.Key);
+    if (Flat.IsEmpty()) for (const auto& Pair : CellInfo) Flat.Add(Pair.Key);
+    Flat.Sort([this](uint16 A, uint16 B) { return CellInfo[A].Z > CellInfo[B].Z; }); // top first
+    TArray<TArray<uint16>> Bands;
+    for (int32 J = 0; J < Flat.Num(); ++J)
+    {
+        if (J == 0 || CellInfo[Flat[J - 1]].Z - CellInfo[Flat[J]].Z > 2.5) Bands.AddDefaulted();
+        Bands.Last().Add(Flat[J]);
+    }
+    auto Covers = [&](uint16 A, uint16 B)
+    {
+        if (FMath::Abs(CellInfo[A].Z - CellInfo[B].Z) <= 2.5) return false;
+        const FBox2D* FA = Footprint.Find(A); const FBox2D* FB = Footprint.Find(B);
+        return FA && FB && FA->bIsValid && FB->bIsValid && FA->Intersect(*FB);
+    };
+    TArray<TArray<uint16>> Groups; TArray<FVector2D> Range; // z min, z max
+    for (const auto& Band : Bands)
+    {
+        bool bConflict = Groups.IsEmpty();
+        if (!bConflict)
+            for (uint16 A : Band) { for (uint16 B : Groups.Last()) if (Covers(A, B)) { bConflict = true; break; } if (bConflict) break; }
+        if (bConflict) { Groups.AddDefaulted(); Range.Add(FVector2D(MAX_dbl, -MAX_dbl)); }
+        for (uint16 A : Band) { Groups.Last().Add(A); Range.Last().X = FMath::Min(Range.Last().X, CellInfo[A].Z); Range.Last().Y = FMath::Max(Range.Last().Y, CellInfo[A].Z); }
+    }
+    for (int32 J = 0; J < Groups.Num(); ++J)
+    {
+        double Sum = 0; for (uint16 A : Groups[J]) { Sum += CellInfo[A].Z; CellInfo[A].Levels.Add(J); }
+        LevelZ.Add(Sum / FMath::Max(1, Groups[J].Num()));
+    }
+    // Ramps and stairs belong to every level whose height range they reach.
+    for (auto& Pair : CellInfo)
+    {
+        FCellInfo& I = Pair.Value;
+        if (!I.Levels.IsEmpty()) continue;
+        for (int32 J = 0; J < Range.Num(); ++J) if (I.ZMax >= Range[J].X - 1.5 && I.ZMin <= Range[J].Y + 1.5) I.Levels.Add(J);
+        if (I.Levels.IsEmpty() && !LevelZ.IsEmpty())
+        { int32 Best = 0; for (int32 J = 1; J < LevelZ.Num(); ++J) if (FMath::Abs(LevelZ[J] - I.Z) < FMath::Abs(LevelZ[Best] - I.Z)) Best = J; I.Levels.Add(Best); }
+    }
+#if !UE_BUILD_SHIPPING
+    int32 Ramps = 0; for (const auto& Pair : CellInfo) Ramps += Pair.Value.bRamp;
+    FString Zs; for (double Z : LevelZ) Zs += FString::Printf(TEXT("%.1f "), Z);
+    UE_LOG(LogTemp, Display, TEXT("ACEMap: landblock %08X: %d rooms, %d ramps, %d levels at %s"), PlaceLandblock, CellInfo.Num(), Ramps, LevelZ.Num(), *Zs);
+#endif
+}
+
+int32 SACEMap::PlayerLevel() const
+{
+    if (LevelZ.IsEmpty()) return 0;
+    const double Z = Player.Location.Z;
+    const FCellInfo* I = CellInfo.Find(uint16(uint32(Player.CellId) & 0xFFFFu));
+    int32 Best = INDEX_NONE;
+    if (I) for (int32 J : I->Levels) if (Best == INDEX_NONE || FMath::Abs(LevelZ[J] - Z) < FMath::Abs(LevelZ[Best] - Z)) Best = J;
+    if (Best != INDEX_NONE) return Best;
+    Best = 0; for (int32 J = 1; J < LevelZ.Num(); ++J) if (FMath::Abs(LevelZ[J] - Z) < FMath::Abs(LevelZ[Best] - Z)) Best = J;
+    return Best;
+}
+
+TArray<int32> SACEMap::FoundLevels() const
+{
+    TSet<int32> Found; Found.Add(PlayerLevel());
+    for (uint16 Cell : Explored) if (const FCellInfo* I = CellInfo.Find(Cell)) for (int32 J : I->Levels) Found.Add(J);
+    TArray<int32> Out = Found.Array(); Out.Sort(); return Out;
+}
+
+int32 SACEMap::ShownLevel() const
+{
+    return ViewLevel != INDEX_NONE && LevelZ.IsValidIndex(ViewLevel) ? ViewLevel : PlayerLevel();
+}
+
+SACEMap::FLevelView SACEMap::LevelView() const
+{
+    FLevelView V; if (!bLevelsReady || LevelZ.IsEmpty()) return V;
+    const TArray<int32> Found = FoundLevels();
+    V.bReady = true; V.Count = Found.Num();
+    V.Shown = Found.IndexOfByKey(ShownLevel()) + 1; V.Yours = Found.IndexOfByKey(PlayerLevel()) + 1;
+    return V;
+}
+
+void SACEMap::StepLevel(int32 Direction)
+{
+    const TArray<int32> Found = FoundLevels();
+    const int32 At = Found.IndexOfByKey(ShownLevel());
+    if (!Found.IsValidIndex(At + Direction)) return;
+    ViewLevel = Found[At + Direction];
+    if (ViewLevel == PlayerLevel()) ViewLevel = INDEX_NONE;
 }
 
 void SACEMap::LoadPlaceCells()
@@ -576,54 +741,111 @@ int32 SACEMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
     }
     else
     {
-        // Fog of war: only explored rooms. The player's floor is bright; other floors recede.
-        const double Z = Player.Location.Z;
+        // Fog of war by level: the shown level only (rooms you have stood in), ramps shaded by how
+        // far they climb or drop from it, the explored level below as a faint outline, nothing
+        // above (it would cover the level you are looking at).
+        const int32 Shown = ShownLevel();
+        const double Z = LevelZ.IsValidIndex(Shown) ? LevelZ[Shown] : Player.Location.Z;
+        const bool bYours = Shown == PlayerLevel();
+        int32 Below = INDEX_NONE;
+        for (int32 J : FoundLevels()) if (J > Shown) { Below = J; break; }
+        auto OnShown = [&](uint16 Cell) { return bLevelsReady ? OnLevel(Cell, Shown) : FMath::Abs(CellInfo.Contains(Cell) ? CellInfo[Cell].Z - Z : 0) < 4; };
         const uint16 Here = uint16(uint32(Player.CellId) & 0xFFFFu);
         const FBox2D View(FVector2D::ZeroVector, Size);
         TArray<FSlateVertex> V; TArray<SlateIndex> I;
         const auto Resource = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White());
         auto Flush = [&](int32 Layer) { if (V.IsEmpty()) return; FSlateDrawElement::MakeCustomVerts(Out, Layer, Resource, V, I, nullptr, 0, 0); V.Reset(); I.Reset(); };
         auto Coord = [&](const FVector& P) { FACEPosition Pos; Pos.CellId = int32(PlaceLandblock | 0x100); Pos.Location = P; return Project(ACEWaypoint::Coordinates(Pos), Size); };
-        for (int32 Pass = 0; Pass < 3; ++Pass) // other floors, this floor, the room you are in
+        // Ramps are shaded along their slope: light at the top, dark at the bottom.
+        auto Slope = [&](uint16 Cell, double H) -> double
         {
-            const FColor Color = (Pass == 0 ? Parch.CopyWithNewOpacity(.07f) : Pass == 1 ? Parch.CopyWithNewOpacity(.17f) : Violet.CopyWithNewOpacity(.30f)).ToFColor(true);
+            const FCellInfo* C = CellInfo.Find(Cell);
+            return C && C->bRamp ? FMath::Clamp((H - C->ZMin) / FMath::Max(C->ZMax - C->ZMin, .1), 0.0, 1.0) : 1.0;
+        };
+        for (int32 Pass = 0; Pass < 2; ++Pass) // the level, then the room you are in
+        {
             for (const auto& T : Contours.Triangles)
             {
-                if (!Explored.Contains(T.Cell)) continue;
-                const bool Level = FMath::Abs((T.A.Z + T.B.Z + T.C.Z) / 3 - Z) < 4;
-                if ((Pass == 0 && Level) || (Pass >= 1 && !Level) || (Pass == 2 && T.Cell != Here)) continue;
+                if (!Explored.Contains(T.Cell) || !OnShown(T.Cell) || (Pass == 1 && (T.Cell != Here || !bYours))) continue;
+                const double H = (T.A.Z + T.B.Z + T.C.Z) / 3;
+                const FColor Color = (Pass == 1 ? Violet.CopyWithNewOpacity(.30f) : Parch.CopyWithNewOpacity(float(FMath::Lerp(.05, .19, Slope(T.Cell, H))))).ToFColor(true);
                 const FVector2D P[] = { Coord(T.A), Coord(T.B), Coord(T.C) };
                 FBox2D B(ForceInit); for (const auto& Q : P) B += Q; if (!B.Intersect(View)) continue;
-                if (V.Num() + 3 > 60000) Flush(L + 2 + Pass);
+                if (V.Num() + 3 > 60000) Flush(L + 3 + Pass);
                 for (const auto& Q : P) { I.Add(SlateIndex(V.Num())); V.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(G.GetAccumulatedRenderTransform(), FVector2f(Q), FVector2f(.5f, .5f), Color)); }
             }
-            Flush(L + 2 + Pass);
+            Flush(L + 3 + Pass);
         }
+        // Up and down: a small filled triangle with an ink edge. One per spot and direction,
+        // however many doorway segments or ramp ends meet there.
+        TArray<TPair<FVector2D, bool>> Arrows;
+        auto Arrow = [&](FVector2D P, bool bUp, FLinearColor C)
+        {
+            for (const auto& Was : Arrows) if (Was.Value == bUp && (Was.Key - P).Size() < (bPhone ? 26 : 22)) return;
+            Arrows.Add({ P, bUp });
+            const float A = bPhone ? 8.f : 7.f; const float D = bUp ? -1.f : 1.f;
+            Poly(Out, L + 8, G, { P + FVector2D(0, D * (A + 3)), P + FVector2D(A + 3, -D * (A * .7f + 2)), P + FVector2D(-A - 3, -D * (A * .7f + 2)) }, Ink);
+            Poly(Out, L + 9, G, { P + FVector2D(0, D * A), P + FVector2D(A, -D * A * .7f), P + FVector2D(-A, -D * A * .7f) }, C);
+        };
         if (Contours.IsComplete())
         {
             for (const auto& E : Contours.Lines)
             {
                 if (!Explored.Contains(E.Cell)) continue;
-                const bool Level = FMath::Abs((E.A.Z + E.B.Z) * .5 - Z) < 4;
-                Lines(Out, Level ? L + 6 : L + 5, G, { Coord(E.A), Coord(E.B) }, Level ? Parch : OtherFloorLine, Level ? Line : 1.f);
+                if (OnShown(E.Cell))
+                    Lines(Out, L + 6, G, { Coord(E.A), Coord(E.B) }, FMath::Lerp(OtherFloorLine, Parch, float(Slope(E.Cell, (E.A.Z + E.B.Z) * .5))), Line);
+                else if (Below != INDEX_NONE && OnLevel(E.Cell, Below))
+                    Lines(Out, L + 2, G, { Coord(E.A), Coord(E.B) }, OtherFloorLine.CopyWithNewOpacity(.42f), 1.f);
             }
-            // Unexplored exits: amber dashes across doorways into rooms you have not entered.
+            // Doorways from this level: amber dashes into rooms you have not entered, and arrows
+            // where a doorway leads up or down to another level.
+            TSet<uint32> Marked;
             for (const auto& O : Contours.Openings)
             {
-                if (!Explored.Contains(O.Cell) || Explored.Contains(O.Other)) continue;
-                const bool Level = FMath::Abs((O.A.Z + O.B.Z) * .5 - Z) < 4;
-                Dashed(Out, L + 7, G, Coord(O.A), Coord(O.B), Level ? Amber : Amber.CopyWithNewOpacity(.55f), Line + 1.f, bPhone ? 4.f : 3.f);
+                if (!Explored.Contains(O.Cell) || !OnShown(O.Cell)) continue;
+                const FCellInfo* To = CellInfo.Find(O.Other);
+                const bool bNew = !Explored.Contains(O.Other);
+                if (bNew) Dashed(Out, L + 7, G, Coord(O.A), Coord(O.B), Amber, Line + 1.f, bPhone ? 4.f : 3.f);
+                if (!To) continue;
+                // Which other levels the neighbour reaches; an unexplored one shows only the way it goes.
+                bool bUp = false, bDown = false;
+                for (int32 J : To->Levels) { bUp |= J < Shown; bDown |= J > Shown; }
+                if (!bUp && !bDown) continue;
+                bool bAlready = false; Marked.Add((uint32(O.Cell) << 16) | O.Other, &bAlready); if (bAlready) continue;
+                const FVector2D Mid = (Coord(O.A) + Coord(O.B)) * .5;
+                const float Apart = bUp && bDown ? (bPhone ? 12.f : 11.f) : 0.f; // both ways: side by side
+                Arrow(Mid - FVector2D(Apart, 0), bUp, bNew ? Amber : Parch);
+                if (bUp && bDown) Arrow(Mid + FVector2D(Apart, 0), false, bNew ? Amber : Parch);
+            }
+            // Explored ramps and stairs on this level: an arrow at the end that leaves it.
+            for (const auto& Pair : CellInfo)
+            {
+                const FCellInfo& Ramp = Pair.Value;
+                if (!Ramp.bRamp || !Explored.Contains(Pair.Key) || !OnShown(Pair.Key)) continue;
+                bool bUp = false, bDown = false;
+                for (int32 J : Ramp.Levels) { bUp |= J < Shown; bDown |= J > Shown; }
+                if (bUp) Arrow(Coord(Ramp.High), true, Parch);
+                if (bDown) Arrow(Coord(Ramp.Low), false, Parch);
             }
         }
-        // Legend, bottom left: what the amber dashes mean.
+        // Legend, bottom left.
         {
             const FSlateFontInfo Font = K::Font::Caption();
-            const FString Legend = TEXT("Exit you haven't taken");
-            const FVector2D TS = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Legend, Font);
-            const FVector2D At(14, Size.Y - TS.Y - 16);
-            Box(Out, L + 10, G, At - FVector2D(6, 4), FVector2D(TS.X + 46, TS.Y + 8), Ink.CopyWithNewOpacity(.86f));
-            Dashed(Out, L + 11, G, At + FVector2D(0, TS.Y * .5), At + FVector2D(28, TS.Y * .5), Amber, Line + 1.f, 3.f);
-            FSlateDrawElement::MakeText(Out, L + 11, G.ToPaintGeometry(TS, FSlateLayoutTransform(At + FVector2D(36, 0))), Legend, Font, ESlateDrawEffect::None, Label);
+            const FString A = TEXT("Exit you haven't taken"), B = TEXT("Leads up / down");
+            const FVector2D TA = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(A, Font);
+            const FVector2D TB = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(B, Font);
+            const float Row = FMath::Max(TA.Y, 16.f) + 6;
+            const FVector2D At(14, Size.Y - Row * 2 - 12);
+            Box(Out, L + 10, G, At - FVector2D(6, 4), FVector2D(FMath::Max(TA.X, TB.X) + 46, Row * 2 + 4), Ink.CopyWithNewOpacity(.86f));
+            Dashed(Out, L + 11, G, At + FVector2D(0, TA.Y * .5), At + FVector2D(28, TA.Y * .5), Amber, Line + 1.f, 3.f);
+            FSlateDrawElement::MakeText(Out, L + 11, G.ToPaintGeometry(TA, FSlateLayoutTransform(At + FVector2D(36, 0))), A, Font, ESlateDrawEffect::None, Label);
+            const FVector2D Y2 = At + FVector2D(0, Row);
+            for (int32 K2 = 0; K2 < 2; ++K2)
+            {
+                const FVector2D P = Y2 + FVector2D(7 + K2 * 15, TB.Y * .5); const float D = K2 ? 1.f : -1.f, S2 = 5.f;
+                Poly(Out, L + 11, G, { P + FVector2D(0, D * S2), P + FVector2D(S2, -D * S2 * .7f), P + FVector2D(-S2, -D * S2 * .7f) }, Parch);
+            }
+            FSlateDrawElement::MakeText(Out, L + 11, G.ToPaintGeometry(TB, FSlateLayoutTransform(Y2 + FVector2D(36, 0))), B, Font, ESlateDrawEffect::None, Label);
         }
         if (!CellCount) PlateText(Out, L + 10, G, { 14, 14 }, TEXT("Reading this place…"), K::Font::Footnote(), Label, Size);
         else if (!Contours.IsComplete()) PlateText(Out, L + 10, G, { 14, 14 }, TEXT("Drawing walls…"), K::Font::Footnote(), Label, Size);
@@ -633,7 +855,8 @@ int32 SACEMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
     FACEPosition Dest; FString DestName;
     if (S && S->GetMapDestination(Dest, DestName))
     {
-        const bool bHere = bPlace ? (Indoor(uint32(Dest.CellId)) && (uint32(Dest.CellId) & 0xFFFF0000u) == PlaceLandblock) : !Indoor(uint32(Dest.CellId));
+        bool bHere = bPlace ? (Indoor(uint32(Dest.CellId)) && (uint32(Dest.CellId) & 0xFFFF0000u) == PlaceLandblock) : !Indoor(uint32(Dest.CellId));
+        if (bHere && bPlace && bLevelsReady) bHere = OnLevel(uint16(uint32(Dest.CellId) & 0xFFFFu), ShownLevel());
         if (bHere)
         {
             const FVector2D D = Project(ACEWaypoint::Coordinates(Dest), Size);
@@ -654,6 +877,7 @@ int32 SACEMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
             if (M.Kind == Town && !M.bMajor && Zm < 3) continue;
             if ((M.Kind == Portal || M.Kind == Lifestone) && Zm < 7) continue;
         }
+        if (bPlace && bLevelsReady && !OnLevel(uint16(uint32(M.Position.CellId) & 0xFFFFu), ShownLevel())) continue;
         const FVector2D P = Project(M.Point, Size);
         if (P.X < -20 || P.Y < -20 || P.X > Size.X + 20 || P.Y > Size.Y + 20) continue;
         Painted.Add({ Index, P });
@@ -692,7 +916,13 @@ int32 SACEMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
 
     // You: a violet arrow with an ink edge, pointing where you face.
     const FACEPosition Me = bPlace ? Player : WorldPlayer();
-    if (Me.IsValid())
+    if (Me.IsValid() && bPlace && ShownLevel() != PlayerLevel())
+    {
+        // Looking at another level: a hollow ring where you are, above or below it.
+        const FVector2D P = Project(ACEWaypoint::Coordinates(Me), Size);
+        Lines(Out, L + 14, G, Ring(P, 10), Ink, Line + 3); Lines(Out, L + 15, G, Ring(P, 10), Violet, Line + .5f);
+    }
+    if (Me.IsValid() && (!bPlace || ShownLevel() == PlayerLevel()))
     {
         const FVector2D P = Project(ACEWaypoint::Coordinates(Me), Size);
         if (!bPlace && IsIndoors()) PlateText(Out, L + 15, G, P + FVector2D(16, 6), TEXT("You went in here"), K::Font::Caption(), Label, Size);
