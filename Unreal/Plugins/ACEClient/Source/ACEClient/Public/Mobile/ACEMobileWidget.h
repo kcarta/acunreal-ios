@@ -300,6 +300,14 @@ private:
     int32 CharacterTab=0;         // Character sheet: 0 attributes, 1 vitals, 2 skills
     bool bKitWide=false;          // set by BuildKitPage: wide sheet (inventory)
     int32 InvPack=0,InvItem=0;    // inventory sheet: open pack (0 = main) and selected item
+    // Choosing an item (or its appraisal arriving) swaps only the card on the left; rebuilding
+    // the whole window for that made it flash. A full rebuild happens when the packs change.
+    TSharedPtr<class SBox> InvCardHost;
+    uint32 InvLayoutKey=0;
+    uint32 InventoryLayoutKey() const;
+    TSharedRef<SWidget> BuildInventoryCard();
+    void RefreshInventoryCard();
+    static bool IsFocus(const FACEWorldObject& O);
     uint64 KitRefreshKey=0;       // rebuild kit sheets when inventory or XP changes
     TSharedRef<SWidget> ItemCard(const FACEWorldObject& Item);
     /** Builds a page with ACEMobileKit; null = the page still uses the older layout. */
@@ -412,6 +420,10 @@ private:
     // Mac HUD: where the last paint put the target's [ ] and the context prompt (hit testing).
     mutable FSlateRect DesktopTargetPrevRect,DesktopTargetNextRect,DesktopPromptHit;
     mutable FString DesktopPromptText;
+    // Frame rate readout (Video → Frame rate counter, or /fps): counted over half-second windows.
+    mutable double FpsWindowStart=-1;
+    mutable uint64 FpsFrameStart=0;
+    mutable FString FpsText;
     float AnimTargetDir=1.f;
     double HotkeyPagedAt=-100;
     float HotkeyPageDir=1.f;

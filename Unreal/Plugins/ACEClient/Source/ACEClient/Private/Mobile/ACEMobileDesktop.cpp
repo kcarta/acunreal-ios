@@ -36,6 +36,7 @@
 #include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Text/STextBlock.h"
 #include "HAL/PlatformMisc.h"
+#include "ACERuntimeOptions.h"
 
 namespace K=ACEMobileKit;
 
@@ -965,6 +966,21 @@ int32 UACEMobileWidget::DesktopPaint(const FGeometry& G,FSlateWindowElementList&
             Text({View.X-DkMargin-400*Pt,View.Y-20*Pt},{400*Pt,14*Pt},FString::Printf(TEXT("Level %d in %s xp · %d%%"),V.Level+1,*FText::AsNumber(Need).ToString(),FMath::FloorToInt(Progress*100)),3,7.5f,DkFaint,2);
         }
     }
+    // ---- Frame rate (top right corner, above the radar): Video → Frame rate counter, or /fps.
+    // GFrameCounter counts engine frames, so this is right even if the HUD skips a paint.
+    if(ACERuntimeOptions::Get(TEXT("ShowFrameRate"))>.5f)
+    {
+        const double Now=FPlatformTime::Seconds();
+        if(FpsWindowStart<0){FpsWindowStart=Now;FpsFrameStart=GFrameCounter;FpsText=TEXT("-- fps");}
+        else if(Now-FpsWindowStart>=.5)
+        {
+            const double Frames=double(GFrameCounter-FpsFrameStart),Span=Now-FpsWindowStart;
+            FpsText=FString::Printf(TEXT("%.0f fps · %.1f ms"),Frames/Span,Span*1000/FMath::Max(1.0,Frames));
+            FpsWindowStart=Now;FpsFrameStart=GFrameCounter;
+        }
+        Text({View.X-DkMargin-240*Pt,12*Pt},{240*Pt,16*Pt},FpsText,1,10,DkWhite,2);
+    }
+    else FpsWindowStart=-1;
     // ---- Action bar (bottom centre): square slots; the spell tab in magic mode
     DesktopPromptText.Reset();
     {

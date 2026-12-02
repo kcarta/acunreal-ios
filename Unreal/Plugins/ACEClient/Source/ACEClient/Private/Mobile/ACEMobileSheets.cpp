@@ -189,7 +189,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         const int32 Me=Client->GetPlayerGuid();
         auto* R=Client->GetUIResourceResolver();
         const auto Packs=Client->GetPlayerPacks();
-        if(InvPack && !Packs.ContainsByPredicate([this](const auto& P){return P.Guid==InvPack;}))InvPack=0;
+        if(InvPack && !Packs.ContainsByPredicate([this](const auto& P){return P.Guid==InvPack && !IsFocus(P);}))InvPack=0;
         const int32 Open=InvPack?InvPack:Me;
         const auto Items=Client->GetPackItems(Open);
         int32 Burden=0;
@@ -198,7 +198,9 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         // Burden as a share of capacity (150 per point of Strength, as in retail).
         const int32 Capacity=FMath::Max(1,150*Client->GetPlayerVitals().GetAttributeCurrent(1));
         const float Load=float(Burden)/Capacity;
-        Subtitle=FString::Printf(TEXT("%d packs"),Packs.Num()+1);
+        const int32 Foci=Packs.FilterByPredicate([](const FACEWorldObject& P){return IsFocus(P);}).Num();
+        Subtitle=FString::Printf(TEXT("%d %s"),Packs.Num()-Foci+1,Packs.Num()-Foci+1==1?TEXT("pack"):TEXT("packs"));
+        if(Foci)Subtitle+=FString::Printf(TEXT(" · %d %s"),Foci,Foci==1?TEXT("focus"):TEXT("foci"));
         Accessory=SNew(SBox).WidthOverride(170).VAlign(VAlign_Center)[SNew(SVerticalBox)
             +SVerticalBox::Slot().AutoHeight()[K::CapsText(FString::Printf(TEXT("Burden %d%%"),FMath::RoundToInt(Load*100)),Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Label(),10.5f)]
             +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(6)[SNew(SOverlay)
@@ -214,8 +216,18 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         }
         // Pointer-sized on the Mac; a full touch target on iPhone (the strip wraps if it must).
         const float PackSize=ACEMobile::IsDesktopUI()?50.f:58.f;
+        // Cap 0 = a focus: it takes a side slot but holds nothing, so it has no meter or count,
+        // and choosing it shows its card instead of opening it.
         auto PackCell=[&](int32 Guid,UTexture2D* Bg,UTexture2D* Fg,int32 Count,int32 Cap,const FString& Name)
         {
+            if(Cap<=0)
+            {
+                Strip->AddSlot().Padding(3,3,3,6)[SNew(SVerticalBox)
+                    +SVerticalBox::Slot().AutoHeight()[K::GridCell(Bg,Fg,FString(),TAttribute<bool>::CreateLambda([this,Guid](){return InvItem==Guid;}),PackSize,
+                        [this,Guid](){InvItem=InvItem==Guid?0:Guid;if(InvItem)Client->SendIdentifyObject(InvItem);RefreshInventoryCard();})]
+                    +SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,5,0,0)[K::Text(TEXT("Focus"),K::Font::Caption(),K::Color::Secondary())]];
+                return;
+            }
             const bool bOpen=(Guid==Me?0:Guid)==InvPack;
             const float Fill=FMath::Clamp(float(Count)/FMath::Max(1,Cap),0.f,1.f);
             const FLinearColor MeterColor=Count>=Cap?K::Color::Warning():bOpen?K::Color::Accent():K::Color::Tertiary();
@@ -237,15 +249,16 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         for(const auto& P:Packs)
             PackCell(P.Guid,R?R->ResolveItemBackground(P.ItemType,P.IconUnderlayId):nullptr,
                 R?R->ResolveItemForeground(P.IconId,P.IconOverlayId,P.UiEffects,false,P.Structure,P.MaxStructure):nullptr,
-                Client->GetPackItems(P.Guid).Num(),P.ItemsCapacity>0?P.ItemsCapacity:24,ACERetailObjectNames::Name(P));
+                Client->GetPackItems(P.Guid).Num(),P.ItemsCapacity>0?P.ItemsCapacity:IsFocus(P)?0:24,ACERetailObjectNames::Name(P));
         auto Grid=SNew(SWrapBox).UseAllottedSize(true);
         auto Cell=[&](const FACEWorldObject& Item)
         {
             UTexture2D* Bg=R?R->ResolveItemBackground(Item.ItemType,Item.IconUnderlayId):nullptr;
             UTexture2D* Fg=R?R->ResolveItemForeground(Item.IconId,Item.IconOverlayId,Item.UiEffects,false,Item.Structure,Item.MaxStructure):nullptr;
-            Grid->AddSlot().Padding(3)[K::GridCell(Bg,Fg,Item.StackSize>1?K::Short(Item.StackSize):FString(),Item.Guid==InvItem,58,
-                [this,Guid=Item.Guid](){InvItem=InvItem==Guid?0:Guid;if(InvItem)Client->SendIdentifyObject(InvItem);BuildPanel();},
-                [this,Guid=Item.Guid](){InvItem=Guid;if(auto* Bd=PC->GetActionDeckBinder())Bd->UseInventoryItem(Guid);BuildPanel();})];
+            Grid->AddSlot().Padding(3)[K::GridCell(Bg,Fg,Item.StackSize>1?K::Short(Item.StackSize):FString(),
+                TAttribute<bool>::CreateLambda([this,Guid=Item.Guid](){return InvItem==Guid;}),58,
+                [this,Guid=Item.Guid](){InvItem=InvItem==Guid?0:Guid;if(InvItem)Client->SendIdentifyObject(InvItem);RefreshInventoryCard();},
+                [this,Guid=Item.Guid](){InvItem=Guid;if(auto* Bd=PC->GetActionDeckBinder())Bd->UseInventoryItem(Guid);RefreshInventoryCard();})];
         };
         for(const auto& Item:Items)Cell(Item);
         auto Right=SNew(SVerticalBox)
@@ -256,29 +269,10 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(8,0,0,0)[K::Text(FString::Printf(TEXT("%d of %d slots"),Items.Num(),OpenCap),K::Font::Footnote(),Items.Num()>=OpenCap?K::Color::Warning():K::Color::Secondary())]]
             +SVerticalBox::Slot().AutoHeight()[Grid]
             +SVerticalBox::Slot().AutoHeight().Padding(4,10,4,0)[K::Text(TEXT("Tap an item for its card. Long-press to use or wear it right away."),K::Font::Footnote(),K::Color::Tertiary(),true)];
-        // Left: the item card, or what you are wearing.
-        TSharedRef<SWidget> Left=SNullWidget::NullWidget;
-        FACEWorldObject Item;
-        if(InvItem && Client->GetWorldObject(InvItem,Item))Left=ItemCard(Item);
-        else
-        {
-            TArray<TSharedRef<SWidget>> Worn;
-            // A stable order, head to feet (retail equip-mask bits run that way).
-            TArray<const FACEWorldObject*> Wearing;
-            for(const auto& Pair:Client->GetSession()->GetWorldObjects())if(Pair.Value.WielderId==Me && Pair.Value.CurrentWieldedLocation)Wearing.Add(&Pair.Value);
-            Wearing.Sort([](const FACEWorldObject& A,const FACEWorldObject& B){return A.CurrentWieldedLocation!=B.CurrentWieldedLocation?A.CurrentWieldedLocation<B.CurrentWieldedLocation:A.Guid<B.Guid;});
-            for(const FACEWorldObject* Ptr:Wearing)
-            {
-                const auto& O=*Ptr;
-                K::FRow Row;Row.Title=ACERetailObjectNames::Name(O);
-                if(R){Row.IconBackground=R->ResolveItemBackground(O.ItemType,O.IconUnderlayId);Row.Icon=R->ResolveItemForeground(O.IconId,O.IconOverlayId,O.UiEffects,false,O.Structure,O.MaxStructure);}
-                Row.bChevron=true;Row.OnTap=[this,Guid=O.Guid](){InvItem=Guid;Client->SendIdentifyObject(Guid);BuildPanel();};
-                Worn.Add(K::Row(Row));
-            }
-            Left=Worn.IsEmpty()?K::Text(TEXT("You aren't wearing anything."),K::Font::Body(),K::Color::Secondary()):K::Section(TEXT("Worn"),Worn);
-        }
+        // Left: the item card, or what you are wearing (swapped on its own; see RefreshInventoryCard).
+        InvLayoutKey=InventoryLayoutKey();
         Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().FillWidth(.42f).Padding(0,0,12,0)[Left]
+            +SHorizontalBox::Slot().FillWidth(.42f).Padding(0,0,12,0)[SAssignNew(InvCardHost,SBox)[BuildInventoryCard()]]
             +SHorizontalBox::Slot().FillWidth(.58f)[Right]];
         return Body;
     }
@@ -365,6 +359,51 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
     return BuildKitPage2(Page,Subtitle,Accessory);
 }
 
+TSharedRef<SWidget> UACEMobileWidget::BuildInventoryCard()
+{
+    FACEWorldObject Item;
+    if(InvItem && Client->GetWorldObject(InvItem,Item))return ItemCard(Item);
+    auto* R=Client->GetUIResourceResolver();
+    const int32 Me=Client->GetPlayerGuid();
+    TArray<TSharedRef<SWidget>> Worn;
+    // A stable order, head to feet (retail equip-mask bits run that way).
+    TArray<const FACEWorldObject*> Wearing;
+    for(const auto& Pair:Client->GetSession()->GetWorldObjects())if(Pair.Value.WielderId==Me && Pair.Value.CurrentWieldedLocation)Wearing.Add(&Pair.Value);
+    Wearing.Sort([](const FACEWorldObject& A,const FACEWorldObject& B){return A.CurrentWieldedLocation!=B.CurrentWieldedLocation?A.CurrentWieldedLocation<B.CurrentWieldedLocation:A.Guid<B.Guid;});
+    for(const FACEWorldObject* Ptr:Wearing)
+    {
+        const auto& O=*Ptr;
+        K::FRow Row;Row.Title=ACERetailObjectNames::Name(O);
+        if(R){Row.IconBackground=R->ResolveItemBackground(O.ItemType,O.IconUnderlayId);Row.Icon=R->ResolveItemForeground(O.IconId,O.IconOverlayId,O.UiEffects,false,O.Structure,O.MaxStructure);}
+        Row.bChevron=true;Row.OnTap=[this,Guid=O.Guid](){InvItem=Guid;Client->SendIdentifyObject(Guid);RefreshInventoryCard();};
+        Worn.Add(K::Row(Row));
+    }
+    return Worn.IsEmpty()?K::Text(TEXT("You aren't wearing anything."),K::Font::Body(),K::Color::Secondary()):K::Section(TEXT("Worn"),Worn);
+}
+void UACEMobileWidget::RefreshInventoryCard()
+{
+    if(Panel=="Inventory" && InvCardHost.IsValid())InvCardHost->SetContent(BuildInventoryCard());
+    else BuildPanel();
+}
+uint32 UACEMobileWidget::InventoryLayoutKey() const
+{
+    // Everything the inventory window shows outside the card: packs, the open pack's items,
+    // what is worn and the burden. When only the card's data changes, the window stays.
+    if(!Client || !Client->GetSession())return 0;
+    const int32 Me=Client->GetPlayerGuid();
+    uint32 Key=GetTypeHash(InvPack);
+    auto Mix=[&Key](const FACEWorldObject& O){Key=HashCombine(Key,HashCombine(GetTypeHash(O.Guid),HashCombine(GetTypeHash(O.StackSize),HashCombine(GetTypeHash(O.IconId),HashCombine(GetTypeHash(O.Burden),GetTypeHash(O.ItemsCapacity))))));};
+    for(const auto& P:Client->GetPlayerPacks()){Mix(P);for(const auto& I:Client->GetPackItems(P.Guid))Mix(I);}
+    for(const auto& I:Client->GetPackItems(Me))Mix(I);
+    for(const auto& Pair:Client->GetSession()->GetWorldObjects())
+        if(Pair.Value.WielderId==Me && Pair.Value.CurrentWieldedLocation)Key=HashCombine(Key,HashCombine(GetTypeHash(Pair.Key),GetTypeHash(Pair.Value.CurrentWieldedLocation)));
+    return HashCombine(Key,GetTypeHash(Client->GetPlayerVitals().GetAttributeCurrent(1)));
+}
+bool UACEMobileWidget::IsFocus(const FACEWorldObject& O)
+{
+    // Foci take a side pack slot (RequiresPackSlot) but have no item capacity.
+    return O.ItemsCapacity<=0 && (O.ObjectDescriptionFlags & ACEObjectDescFlag::RequiresPackSlot)!=0;
+}
 TSharedRef<SWidget> UACEMobileWidget::ItemCard(const FACEWorldObject& Item)
 {
     auto* R=Client->GetUIResourceResolver();
@@ -399,6 +438,6 @@ TSharedRef<SWidget> UACEMobileWidget::ItemCard(const FACEWorldObject& Item)
     Add(TEXT("Give to my target"),K::EButton::Secondary,[this,Guid](){const int32 Target=Client->GetSelectedObject().Guid;if(Target && Target!=Guid){Client->SendGiveObjectRequest(Target,Guid,0);InvItem=0;BuildPanel();}else LocalLine(TEXT("Select who to give it to first: tap them in the world."));});
     Add(TEXT("Drop"),K::EButton::Destructive,[this,B,Guid,Stack=Item.StackSize](){if(B)B->DropInventoryAmount(Guid,FMath::Max(1,Stack));InvItem=0;K::Haptic(K::EHaptic::Warning);BuildPanel();});
     Card->AddSlot().AutoHeight().Padding(0,8,0,0)[Actions];
-    Card->AddSlot().AutoHeight().Padding(0,6,0,0)[K::Button(TEXT("Back to worn items"),[this](){InvItem=0;BuildPanel();},K::EButton::Plain)];
+    Card->AddSlot().AutoHeight().Padding(0,6,0,0)[K::Button(TEXT("Back to worn items"),[this](){InvItem=0;RefreshInventoryCard();},K::EButton::Plain)];
     return Card;
 }

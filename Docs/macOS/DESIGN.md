@@ -105,6 +105,9 @@ The HUD floats over the world with text shadows and no panels (`DesktopPaint` in
   - **Keys:** ⌘W or Esc closes; ⌘[ goes back.
 - **Map:** see `Docs/MAPS.md`. Lines on the map are drawing; every label on it sits on an ink plate. Gold = towns, violet = portals and you, amber = your pins, destination and unexplored exits.
 - **Inventory packs:** every pack is shown as its own icon (the main pack as retail's backpack), never as a numbered tab, because which pack it is matters. Each has a fill meter and "count/capacity" under it (amber when full); the open pack has the violet ring, and its name and "N of M slots" head the grid. Cells are 50 units on the Mac and 58 on iPhone, wrapping to a second row if needed.
+  - **Foci** take a side slot but hold nothing (no `ItemsCapacity`, `RequiresPackSlot` set): they show "Focus" instead of a meter and count, choosing one shows its card rather than opening it, and the subtitle counts them apart ("2 packs · 5 foci").
+  - Choosing an item swaps only the card on the left; the ring follows the selection without a rebuild. The window is rebuilt only when packs, items, what is worn or burden change (`InventoryLayoutKey`), not for appraisals.
+- **Frame rate counter:** Video → Frame rate counter, or `/fps`. "60 fps · 16.7 ms" at the top right, above the radar, on an ink plate (counted over half-second windows from engine frames).
 - The window doesn't block movement: you can walk with Inventory open. Only typing in a text field stops the movement keys.
 - **Game menu (Esc with nothing open):** a centred dialog with Resume, Inventory and character, Settings… (⌘,), Keyboard shortcuts, Log out, and Quit AC (⌘Q).
 - **Modal:** Characters, Create character, confirmations and Log out use a centred dialog over a 35% dim. Esc cancels.

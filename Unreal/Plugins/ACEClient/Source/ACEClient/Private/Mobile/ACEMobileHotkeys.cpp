@@ -199,7 +199,8 @@ void UACEMobileWidget::AppraisalReceived(const FACEAppraisalInfo& Info)
     if(!Info.ObjectGuid)return;
     if(Appraisals.Num()>40)Appraisals.Reset();
     Appraisals.Add(Info.ObjectGuid,Info);
-    if(Panel=="Compare" || (Panel=="Inventory" && Info.ObjectGuid==InvItem))BuildPanel();
+    if(Panel=="Compare")BuildPanel();
+    else if(Panel=="Inventory" && Info.ObjectGuid==InvItem)RefreshInventoryCard();
 }
 void UACEMobileWidget::BuildComparePage(TSharedRef<SVerticalBox> Body)
 {

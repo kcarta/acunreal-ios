@@ -91,8 +91,11 @@ Server answers with **MapState**. At most 200 pins per character.
 
 - **Where:** Mac sidebar → World → Map, the key hint list, the retail World panel key (F10,
   remappable) and ⌘6. iPhone: the compass button in the top-right header, and the Menu.
-- **Dereth view:** retail's painted map, replaced by DAT terrain tiles as you zoom (rivers,
-  roads, terrain; they take a few seconds to build). Towns (retail gmMapUI list), the server's
+- **Dereth view:** a 2048 x 2048 DAT terrain image of all Dereth (one pixel per landcell, each
+  corner coloured by its terrain type's average, hill-shaded; built in ~4 s the first time, then
+  read from `Saved/Waypoint/TileCache/*.overview`), and detailed DAT tiles as you zoom (rivers,
+  roads, terrain). Retail's painted map (257 x 267, grainy when enlarged) shows only until the
+  overview is ready. Towns (retail gmMapUI list), the server's
   portals and lifestones (from zoom 7), your pins (amber), your destination (amber ring and a
   dashed line from you). Inside a dungeon the Dereth view marks where you went in, because
   dungeon coordinates are not places on the map.

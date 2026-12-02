@@ -97,9 +97,11 @@ void SACEMap::Construct(const FArguments& Args)
     {
         Resources.Reset(NewObject<UACEUIResourceResolver>());
         Resources->Initialize(GI->GetSubsystem<UACEDatSubsystem>());
-        // Retail's painted Dereth (gmMapUI); DAT terrain tiles replace it as you zoom in.
+        // Retail's painted Dereth (gmMapUI, 257 x 267: grainy when enlarged) shows until the
+        // 2048 x 2048 DAT terrain overview is ready; detailed tiles replace that as you zoom in.
         WorldArt.Reset(Resources->ResolveTexture(0x0600127D));
         WorldBrush.SetResourceObject(WorldArt.Get()); WorldBrush.DrawAs = ESlateBrushDrawType::Image;
+        Tiles.SetWantOverview(true);
     }
     if (UACEClientSubsystem* C = Client()) Player = C->GetSession() ? C->GetSession()->GetPlayerPosition() : FACEPosition();
     bPlace = IsIndoors();
@@ -736,7 +738,8 @@ int32 SACEMap::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
 
     if (!bPlace)
     {
-        if (WorldArt.IsValid()) Tile(FBox2D({ -101.95, -101.95 }, { 102.05, 102.05 }), WorldBrush);
+        if (const auto& Overview = Tiles.GetOverview()) Tile(FACEWaypointTiles::Bounds(Overview->Key), Overview->Brush);
+        else if (WorldArt.IsValid()) Tile(FBox2D({ -101.95, -101.95 }, { 102.05, 102.05 }), WorldBrush);
         for (const auto& T : Tiles.GetTiles()) Tile(FACEWaypointTiles::Bounds(T->Key), T->Brush);
     }
     else

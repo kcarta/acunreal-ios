@@ -561,7 +561,7 @@ TSharedRef<SWidget> Section(const FString& Header,const TArray<TSharedRef<SWidge
     Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(8)];
     return Box;
 }
-TSharedRef<SWidget> GridCell(UTexture2D* Background,UTexture2D* IconTexture,const FString& Badge,bool bSelected,float Size,TFunction<void()> OnTap,TFunction<void()> OnLongPress,FLinearColor Edge)
+TSharedRef<SWidget> GridCell(UTexture2D* Background,UTexture2D* IconTexture,const FString& Badge,TAttribute<bool> bSelected,float Size,TFunction<void()> OnTap,TFunction<void()> OnLongPress,FLinearColor Edge)
 {
     auto Overlay=SNew(SOverlay)
         +SOverlay::Slot().Padding(Size*.1f)[IconImage(Background,Size*.8f)]
@@ -569,9 +569,9 @@ TSharedRef<SWidget> GridCell(UTexture2D* Background,UTexture2D* IconTexture,cons
     if(!Badge.IsEmpty())Overlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(3,0,4,1)
         [SNew(STextBlock).Text(FText::FromString(Badge)).Font(FCoreStyle::GetDefaultFontStyle("Bold",Font::Scaled(10))).ColorAndOpacity(Color::Label()).ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,.9f))];
     // Square slot with a gold hairline; violet when chosen; an item's own edge colour otherwise.
-    const FLinearColor Ring=bSelected?Color::Accent():Edge.A>0?Edge:Color::Stroke();
+    const FLinearColor Ring=Edge.A>0?Edge:Color::Stroke();
     auto Cell=SNew(SKitPressable).Radius(0).Filled(false)
-        [SNew(SKitBox).Radius(0).Fill(FLinearColor(0,0,0,.45f)).Edge(Ring)[SNew(SBox).WidthOverride(Size).HeightOverride(Size)[Overlay]]];
+        [SNew(SKitBox).Radius(0).Fill(FLinearColor(0,0,0,.45f)).Edge_Lambda([bSelected,Ring](){return bSelected.Get()?Color::Accent():Ring;})[SNew(SBox).WidthOverride(Size).HeightOverride(Size)[Overlay]]];
     Cell->OnTap=MoveTemp(OnTap);Cell->OnLongPress=MoveTemp(OnLongPress);
     return Cell;
 }

@@ -652,7 +652,16 @@ void UACEMobileWidget::UpdateMobile()
             Key=HashCombine(GetTypeHash(Client->GetSession()?Client->GetSession()->GetInventoryDataRevision():0),HashCombine(GetTypeHash(V.AvailableExperience),GetTypeHash(V.AvailableSkillCredits)));
         }
         else Key=HashCombine(HashCombine(RefreshKeyInspect(Panel),RefreshKeyTrade(Panel)),HashCombine(RefreshKeySocial(Panel),RefreshKeySettings(Panel)));
-        if(Key!=KitRefreshKey){const bool First=KitRefreshKey==0;KitRefreshKey=Key;if(!First && Key)BuildPanel();}
+        if(Key!=KitRefreshKey)
+        {
+            const bool First=KitRefreshKey==0;KitRefreshKey=Key;
+            // Inventory: rebuild only when the packs, items or worn set changed; else just the card.
+            if(!First && Key)
+            {
+                if(Panel=="Inventory" && InvCardHost.IsValid() && InventoryLayoutKey()==InvLayoutKey)RefreshInventoryCard();
+                else BuildPanel();
+            }
+        }
     }
     else KitRefreshKey=0;
     if(Panel=="Chat")RefreshChat();

@@ -21,6 +21,11 @@ public:
         int32 Resolution=256;
     };
     const TArray<TSharedPtr<FTile>>& GetTiles() const{return Tiles;}
+    /** Also build one 2048 x 2048 terrain image of all Dereth (one pixel per landcell, cached on
+     *  disk) for the zoomed-out view, where the tiles stop. Off by default (Waypoint plugin). */
+    void SetWantOverview(bool bWant){bWantOverview=bWant;}
+    const TSharedPtr<FTile>& GetOverview() const{return Overview;}
+    static constexpr int32 OverviewSpan=256,OverviewResolution=2048;
     static FBox2D Bounds(FIntVector Key);
     static FIntPoint Detail(double PixelsPerCoordinate);
     bool IsLoading() const{return Loading;}
@@ -31,4 +36,6 @@ private:
     FString Source;
     uint64 Frame=0;
     bool Loading=false;
+    bool bWantOverview=false;
+    TSharedPtr<FTile> Overview;
 };

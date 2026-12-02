@@ -144,9 +144,10 @@ namespace ACEMobileKit
     /** Inset grouped section: header, rounded group of rows with separators, footer. */
     ACECLIENT_API TSharedRef<SWidget> Section(const FString& Header, const TArray<TSharedRef<SWidget>>& Rows, const FString& Footer = FString());
 
-    /** Square icon cell for item / spell grids (badge = stack size, ring = selected). */
+    /** Square icon cell for item / spell grids (badge = stack size, ring = selected; the ring
+     *  follows a bound selection, so a grid can change selection without being rebuilt). */
     ACECLIENT_API TSharedRef<SWidget> GridCell(UTexture2D* Background, UTexture2D* Icon, const FString& Badge,
-        bool bSelected, float Size, TFunction<void()> OnTap, TFunction<void()> OnLongPress = nullptr,
+        TAttribute<bool> bSelected, float Size, TFunction<void()> OnTap, TFunction<void()> OnLongPress = nullptr,
         FLinearColor Edge = FLinearColor::Transparent);
 
     /** Side-sheet chrome: left-edge handle (drag right to dismiss), large title, optional

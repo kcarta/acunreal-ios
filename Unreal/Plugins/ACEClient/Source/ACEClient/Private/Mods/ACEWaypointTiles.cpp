@@ -47,7 +47,7 @@ struct FACEWaypointTiles::FWorker
             }
             CachePrefix=FMD5::HashAnsiString(*Identity);
         }
-        return FPaths::ProjectSavedDir()/TEXT("Waypoint/TileCache")/FString::Printf(TEXT("%s-%d-%d-%d-%d.rgba"),*CachePrefix,Tile.X,Tile.Y,Tile.Z,Size);
+        return FPaths::ProjectSavedDir()/TEXT("Waypoint/TileCache")/FString::Printf(TEXT("%s-%d-%d-%d-%d.%s"),*CachePrefix,Tile.X,Tile.Y,Tile.Z,Size,Tile.Z==OverviewSpan?TEXT("overview"):TEXT("rgba"));
     }
     void SaveCache(const FString& File,const TArray<FColor>& Pixels)
     {
@@ -69,6 +69,55 @@ struct FACEWaypointTiles::FWorker
             }
         }
     }
+    /** All Dereth at one pixel per landcell. Baking every corner blend (thousands) takes minutes,
+     *  so each corner gets its terrain type's (or road's) average colour, baked once per type. */
+    TArray<FColor> BuildOverview(int32 Size,uint64 JobGeneration)
+    {
+        const double Start=FPlatformTime::Seconds();
+        TArray<FColor> Pixels;Pixels.Init(FColor(18,37,53),Size*Size);
+        const int32 PerBlock=Size/OverviewSpan,CellPixels=FMath::Max(1,PerBlock/8);
+        TMap<uint32,FLinearColor> Average;
+        auto ColorOf=[&](uint32 Type,bool Road)->FLinearColor
+        {
+            const uint32 TypeKey=Road?0x100:Type;
+            if(const auto* Found=Average.Find(TypeKey))return *Found;
+            const uint32 R=Road?1:0;
+            const uint32 Code=FACELandblockMeshBuilder::GetPalCode(R,R,R,R,Type,Type,Type,Type);
+            TArray<FColor> Baked;int32 W=0,H=0;FLinearColor Sum(0,0,0,0);
+            if(Builder->BakePCode(Code,Baked,W,H)&&Baked.Num())
+            {
+                // Sample a grid instead of every texel: plenty for an average.
+                const int32 Step=FMath::Max(1,Baked.Num()/4096);int32 N=0;
+                for(int32 I=0;I<Baked.Num();I+=Step){Sum+=FLinearColor(Baked[I].R,Baked[I].G,Baked[I].B,0);++N;}
+                Sum/=float(FMath::Max(1,N));
+            }
+            else Sum=FLinearColor(18,37,53,0);
+            return Average.Add(TypeKey,Sum);
+        };
+        for(int BX=0;BX<OverviewSpan;++BX)for(int BY=0;BY<OverviewSpan;++BY)
+        {
+            if(Generation.load()!=JobGeneration)return {};
+            TArray<uint8> Bytes;FACEDatCellLandblock Land;
+            if(!Cell.ReadFile(uint32(BX<<24)|uint32(BY<<16)|0xffff,Bytes))continue;
+            FACEDatCursor Cur(Bytes);if(!ACEDatUnpack::UnpackCellLandblock(Cur,Land))continue;
+            for(int CX=0;CX<8;++CX)for(int CY=0;CY<8;++CY)
+            {
+                const int Indices[]={CX*9+CY,(CX+1)*9+CY,(CX+1)*9+CY+1,CX*9+CY+1};
+                FLinearColor C(0,0,0,0);
+                for(const int I:Indices){const uint16 T=Land.Terrain[I];C+=ColorOf((T>>2)&31,(T&3)!=0);}
+                C/=4.f;
+                float Shade=1;
+                if(Heights.Num()==256){const float DX=(Heights[Land.Height[Indices[1]]]-Heights[Land.Height[Indices[0]]])/24.f;
+                    const float DY=(Heights[Land.Height[Indices[3]]]-Heights[Land.Height[Indices[0]]])/24.f;
+                    Shade=FMath::Clamp(.85f+.25f*FVector(-DX,-DY,1).GetSafeNormal().Dot(FVector(-.4f,.4f,.82f)),.5f,1.12f);}
+                const FColor Out(uint8(FMath::Min(255.f,C.R*Shade)),uint8(FMath::Min(255.f,C.G*Shade)),uint8(FMath::Min(255.f,C.B*Shade)),255);
+                for(int X=0;X<CellPixels;++X)for(int Y=0;Y<CellPixels;++Y)
+                    Pixels[(Size-1-(BY*PerBlock+CY*CellPixels+Y))*Size+BX*PerBlock+CX*CellPixels+X]=Out;
+            }
+        }
+        UE_LOG(LogTemp,Log,TEXT("ACE map: Dereth terrain overview %dx%d built in %.1f s"),Size,Size,FPlatformTime::Seconds()-Start);
+        return Pixels;
+    }
     void Build(const FString& Folder,FIntVector Tile,int32 Size,uint64 JobGeneration)
     {
         const FString Cache=CacheFile(Folder,Tile,Size);
@@ -86,7 +135,8 @@ struct FACEWaypointTiles::FWorker
                 TArray<uint8> Bytes;if(Portal.ReadFile(0x13000000,Bytes)){FACEDatCursor Cur(Bytes);ACEDatUnpack::UnpackRegionLandHeightTable(Cur,Heights);}}
         }
         TArray<FColor> Pixels;
-        if(Opened)
+        if(Opened && Tile.Z==OverviewSpan){Pixels=BuildOverview(Size,JobGeneration);}
+        else if(Opened)
         {
             Pixels.Init(FColor(18,37,53),Size*Size);
             const int32 PerBlock=Size/Tile.Z;
@@ -153,16 +203,35 @@ void FACEWaypointTiles::Update(const FString& Directory,const FBox2D& Visible,do
             {
                 auto Tile=MakeShared<FTile>();Tile->Key=Worker->Key;Tile->Used=Frame;Tile->Resolution=Worker->Resolution;
                 Tile->Texture.Reset(FACEDatTextureResolver::CreateTransientRgbaWithMips(Tile->Resolution,Tile->Resolution,Worker->Result,false,TA_Clamp,TA_Clamp,false,false,0,TF_Trilinear,false));
-                Tile->Brush.SetResourceObject(Tile->Texture.Get());Tile->Brush.DrawAs=ESlateBrushDrawType::Image;Tiles.Add(Tile);
-                // Painter order changes only when residency changes, not every frame.
-                Tiles.Sort([](const auto& A,const auto& B){return A->Key.Z==B->Key.Z?A->Resolution<B->Resolution:A->Key.Z>B->Key.Z;});
+                Tile->Brush.SetResourceObject(Tile->Texture.Get());Tile->Brush.DrawAs=ESlateBrushDrawType::Image;
+                if(Tile->Key.Z==OverviewSpan)Overview=Tile;
+                else
+                {
+                    Tiles.Add(Tile);
+                    // Painter order changes only when residency changes, not every frame.
+                    Tiles.Sort([](const auto& A,const auto& B){return A->Key.Z==B->Key.Z?A->Resolution<B->Resolution:A->Key.Z>B->Key.Z;});
+                }
             }
             Worker->Ready=false;Worker->Pending=false;Worker->Result.Reset();
         }
         Pending=Worker->Pending;
-        if(Pending&&!Worker->Cancelled&&(Scale<8||Worker->ActiveKey.Z!=Span||Worker->ActiveResolution!=Resolution||!Bounds(Worker->ActiveKey).Intersect(Visible)))
+        const bool OverviewJob=Pending&&Worker->ActiveKey.Z==OverviewSpan;
+        if(Pending&&!OverviewJob&&!Worker->Cancelled&&(Scale<8||Worker->ActiveKey.Z!=Span||Worker->ActiveResolution!=Resolution||!Bounds(Worker->ActiveKey).Intersect(Visible)))
         {Worker->Generation.fetch_add(1);Worker->Cancelled=true;}
-        // The retail overview is already adequate below this density.
+        if(bWantOverview&&!Overview&&!Worker->Failed)
+        {
+            // The overview first: it covers every zoom below the tiles.
+            Loading=true;
+            if(!Pending)
+            {
+                Worker->Pending=true;Worker->Cancelled=false;
+                const FIntVector Key(0,0,OverviewSpan);Worker->ActiveKey=Key;Worker->ActiveResolution=OverviewResolution;
+                const uint64 JobGeneration=Worker->Generation.load();
+                Async(EAsyncExecution::ThreadPool,[W=Worker,Directory,Key,JobGeneration](){W->Build(Directory,Key,OverviewResolution,JobGeneration);});
+            }
+            return;
+        }
+        // The retail overview (or the terrain overview) is adequate below this density.
         if(Worker->Failed||Scale<8||!Visible.Intersect(Bounds({0,0,256}))){Loading=false;return;}
     }
     int MinX=FMath::Clamp(FMath::FloorToInt((Visible.Min.X+101.95)/.8/Span)*Span,0,256-Span);

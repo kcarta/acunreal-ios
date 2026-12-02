@@ -180,6 +180,10 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage2(FName Page,FString& Subtitle
         TArray<TSharedRef<SWidget>> Rows;
         {const bool On=ACERuntimeOptions::DynamicLightingQuality()!=0;K::FRow R;R.Title=TEXT("Dynamic lights");R.Subtitle=TEXT("Spell and torch light");
          R.Accessory=K::Switch(On,[this](){ACERuntimeOptions::Set(TEXT("DynamicLightingQuality"),ACERuntimeOptions::DynamicLightingQuality()?0:2);ACERuntimeOptions::Apply();BuildPanel();});Rows.Add(K::Row(R));}
+        if(ACEMobile::IsDesktopUI())
+        {const bool On=ACERuntimeOptions::Get(TEXT("ShowFrameRate"))>.5f;K::FRow R;R.Title=TEXT("Frame rate counter");R.Subtitle=TEXT("Top right corner; /fps also toggles it");
+         auto Flip=[this](){ACERuntimeOptions::Set(TEXT("ShowFrameRate"),ACERuntimeOptions::Get(TEXT("ShowFrameRate"))>.5f?0.f:1.f);ACERuntimeOptions::Apply();BuildPanel();};
+         R.Accessory=K::Switch(On,Flip);R.OnTap=Flip;Rows.Add(K::Row(R));}
         Body->AddSlot().AutoHeight().Padding(0,12,0,0)[K::Section(FString(),Rows,
 #if PLATFORM_IOS
             TEXT("30 fps saves battery. Higher shadow and texture levels are hidden on iPhone: they need more memory than iOS gives the game.")
