@@ -8,10 +8,14 @@
 # It:
 #   1. creates a self-signed "ACUnreal Local Signing" code-signing certificate (10 years) in
 #      your login keychain, unless one is already there;
-#   2. trusts it for code signing (macOS asks for your password once), so Xcode lists it;
-#   3. writes Unreal/Config/UserEngine.ini (git-ignored) so the Xcode project signs with it.
-#      Regenerate the Xcode project afterwards (or let the editor do it).
-# Finalize-App.py (build_mac.sh) picks the certificate up by itself.
+#   2. trusts it for code signing (macOS asks for your password once).
+# Finalize-App.py (build_mac.sh / build-mac.sh) picks the certificate up by itself.
+#
+# Xcode's own Product > Run keeps Xcode's default signing. Switching the Xcode project to
+# this certificate needs bUseAutomaticCodeSigning=False, and UE 5.8 reads that Mac value
+# for iOS builds too: iOS then loses automatic provisioning ("No profiles for ... were
+# found"). An earlier version of this script wrote that into Config/UserEngine.ini; it now
+# removes it.
 #
 # The first build signed with it may ask "codesign wants to use the key": click Always Allow.
 # The first launch may ask once for the saved logins: click Always Allow. Later builds don't ask.
@@ -57,19 +61,17 @@ if ! security find-identity -v -p codesigning | grep -q "\"$NAME\""; then
   echo "Open Keychain Access, find the certificate, and under Trust set Code Signing to Always Trust." >&2
 fi
 
-# Xcode builds (Product > Run): sign the game with this identity instead of "Sign to Run Locally".
+# Undo what an earlier version wrote to Config/UserEngine.ini (it broke iOS signing).
 USER_INI="$UNREAL_DIR/Config/UserEngine.ini"
-SECTION='[/Script/MacTargetPlatform.XcodeProjectSettings]'
-if [[ -f "$USER_INI" ]] && grep -qF "MacSigningIdentity=$NAME" "$USER_INI"; then
-  echo "$USER_INI already selects \"$NAME\"."
-else
-  {
-    [[ -s "$USER_INI" ]] && echo
-    echo "; Written by Build/Mac/Make-Signing-Identity.sh: sign Xcode builds with a stable local identity."
-    echo "$SECTION"
-    echo "bUseAutomaticCodeSigning=False"
-    echo "bMacSignToRunLocally=False"
-    echo "MacSigningIdentity=$NAME"
-  } >>"$USER_INI"
-  echo "Wrote $USER_INI. Regenerate the Xcode project so it picks this up."
+if [[ -f "$USER_INI" ]] && grep -qF "Written by Build/Mac/Make-Signing-Identity.sh" "$USER_INI"; then
+  /usr/bin/python3 - "$USER_INI" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s = re.sub(r"\n?; Written by Build/Mac/Make-Signing-Identity\.sh[^\n]*\n"
+           r"\[/Script/MacTargetPlatform\.XcodeProjectSettings\]\n"
+           r"(?:(?:bUseAutomaticCodeSigning|bMacSignToRunLocally|MacSigningIdentity)=[^\n]*\n?)*", "\n", s)
+open(p, "w").write(s.strip() + "\n" if s.strip() else "")
+PY
+  echo "Removed the old Xcode signing override from $USER_INI. Regenerate the Xcode project."
 fi

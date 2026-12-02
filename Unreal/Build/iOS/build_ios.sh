@@ -33,11 +33,28 @@ fi
 ARCHIVE_DIR="$UNREAL_DIR/Saved/iOSArchive"
 # Signing (Apple team id, bundle prefix) lives in a git-ignored local file.
 SIGNING="$UNREAL_DIR/Config/IOS/GeneratedIOSEngine.ini"
-if ! grep -qE '^CodeSigningTeam=[A-Z0-9]{10}' "$SIGNING" 2>/dev/null; then
+TEAM="$(sed -n 's/^CodeSigningTeam=\([A-Z0-9]\{10\}\)[[:space:]]*$/\1/p' "$SIGNING" 2>/dev/null | tail -1)"
+if [[ -z "$TEAM" ]]; then
   echo "No signing team set. Copy Build/iOS/signing-template.ini to Config/IOS/GeneratedIOSEngine.ini" >&2
   echo "and fill in your Apple team id and bundle prefix." >&2
   exit 1
 fi
+if [[ "$TEAM" == ABCDE12345 ]]; then
+  echo "Config/IOS/GeneratedIOSEngine.ini still has the template team id ABCDE12345." >&2
+  echo "Put your own there (CodeSigningTeam and IOSTeamID): developer.apple.com > Account >" >&2
+  echo "Membership details, or Xcode > Settings > Accounts > your team." >&2
+  exit 1
+fi
+# UE 5.8 decides whether xcodebuild may create iOS provisioning profiles from the *Mac*
+# setting bUseAutomaticCodeSigning, so turning it off for Mac anywhere breaks iOS signing.
+for INI in "$UNREAL_DIR/Config/UserEngine.ini" "$UNREAL_DIR/Config/Mac/MacEngine.ini" "$UNREAL_DIR/Config/Mac/GeneratedMacEngine.ini"; do
+  if grep -qiE '^bUseAutomaticCodeSigning=(False|0)' "$INI" 2>/dev/null; then
+    echo "$INI sets bUseAutomaticCodeSigning=False. UE applies that Mac value to iOS builds too," >&2
+    echo "so Xcode can't make the iOS provisioning profile. Remove it (Build/Mac/Make-Signing-Identity.sh" >&2
+    echo "does that if it wrote it), then run this again." >&2
+    exit 1
+  fi
+done
 LOG_DIR="$UNREAL_DIR/Saved/Logs/iOS"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 JOBS="${IOS_JOBS:-3}"
