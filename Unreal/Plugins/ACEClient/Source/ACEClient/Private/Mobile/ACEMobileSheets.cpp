@@ -142,7 +142,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
         Go(TEXT("Mansion"),TEXT("Recall to your allegiance mansion"),0x060002C7,[this](){RunChatCommand(TEXT("/hom"));});
         Go(TEXT("Allegiance hometown"),TEXT("Recall to your allegiance's town"),0x060002C5,[this](){RunChatCommand(TEXT("/ah"));});
         Body->AddSlot().AutoHeight()[K::Section(TEXT("Travel"),Travel)];
-        auto Chips=SNew(SWrapBox).UseAllottedSize(true);
+        auto Chips=ACEMobileKit::WrapBox(TEXT("ActionsChips"));
         Chips->AddSlot().Padding(3)[K::Chip(TEXT("Sit"),false,[this,B](){ClosePanel();if(B)B->PlayEmoteHotkey(ACEMotion::Sitting,true);})];
         for(const TCHAR* E:{TEXT("wave"),TEXT("bow"),TEXT("cheer"),TEXT("laugh"),TEXT("point"),TEXT("shrug"),TEXT("clap"),TEXT("kneel")})
         {
@@ -208,7 +208,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
                 +SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(170*FMath::Clamp(Load,0.f,1.f))[K::Material(SNullWidget::NullWidget,3,FMargin(0),false,Load>1?K::Color::Danger():Load>.66f?K::Color::Warning():K::Color::Tertiary())]]]]];
         // Pack strip: each pack shown as itself (its own icon), so you can tell a pouch from a
         // sack at a glance, with how full it is. The main pack uses retail's backpack art.
-        auto Strip=SNew(SWrapBox).UseAllottedSize(true);
+        auto Strip=ACEMobileKit::WrapBox(TEXT("InventoryPacks"));
         FString OpenName=TEXT("Main pack");int32 OpenCap=102;
         {
             FACEWorldObject MeObj;
@@ -250,7 +250,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage(FName Page,FString& Subtitle,
             PackCell(P.Guid,R?R->ResolveItemBackground(P.ItemType,P.IconUnderlayId):nullptr,
                 R?R->ResolveItemForeground(P.IconId,P.IconOverlayId,P.UiEffects,false,P.Structure,P.MaxStructure):nullptr,
                 Client->GetPackItems(P.Guid).Num(),P.ItemsCapacity>0?P.ItemsCapacity:IsFocus(P)?0:24,ACERetailObjectNames::Name(P));
-        auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+        auto Grid=ACEMobileKit::WrapBox(TEXT("InventoryItems"));
         auto Cell=[&](const FACEWorldObject& Item)
         {
             UTexture2D* Bg=R?R->ResolveItemBackground(Item.ItemType,Item.IconUnderlayId):nullptr;
@@ -392,12 +392,38 @@ uint32 UACEMobileWidget::InventoryLayoutKey() const
     if(!Client || !Client->GetSession())return 0;
     const int32 Me=Client->GetPlayerGuid();
     uint32 Key=GetTypeHash(InvPack);
-    auto Mix=[&Key](const FACEWorldObject& O){Key=HashCombine(Key,HashCombine(GetTypeHash(O.Guid),HashCombine(GetTypeHash(O.StackSize),HashCombine(GetTypeHash(O.IconId),HashCombine(GetTypeHash(O.Burden),GetTypeHash(O.ItemsCapacity))))));};
+    auto Mix=[&Key](const FACEWorldObject& O){Key=HashCombine(Key,HashCombine(ItemLookKey(O),HashCombine(GetTypeHash(O.Burden),GetTypeHash(O.ItemsCapacity))));};
     for(const auto& P:Client->GetPlayerPacks()){Mix(P);for(const auto& I:Client->GetPackItems(P.Guid))Mix(I);}
     for(const auto& I:Client->GetPackItems(Me))Mix(I);
     for(const auto& Pair:Client->GetSession()->GetWorldObjects())
         if(Pair.Value.WielderId==Me && Pair.Value.CurrentWieldedLocation)Key=HashCombine(Key,HashCombine(GetTypeHash(Pair.Key),GetTypeHash(Pair.Value.CurrentWieldedLocation)));
     return HashCombine(Key,GetTypeHash(Client->GetPlayerVitals().GetAttributeCurrent(1)));
+}
+uint32 UACEMobileWidget::ItemLookKey(const FACEWorldObject& O)
+{
+    // What an item's cell or row shows: which item, its stack, its icon layers and its uses bar.
+    uint32 K=HashCombine(GetTypeHash(O.Guid),GetTypeHash(O.StackSize));
+    K=HashCombine(K,HashCombine(GetTypeHash(O.IconId),HashCombine(GetTypeHash(O.IconOverlayId),GetTypeHash(O.UiEffects))));
+    return HashCombine(K,HashCombine(GetTypeHash(O.Structure),HashCombine(GetTypeHash(O.MaxStructure),GetTypeHash(O.Name))));
+}
+uint32 UACEMobileWidget::CharacterKey() const
+{
+    if(!Client)return 0;
+    const auto V=Client->GetPlayerVitals();
+    uint32 Key=HashCombine(0xC4A2u,HashCombine(GetTypeHash(V.Level),HashCombine(GetTypeHash(V.AvailableExperience),GetTypeHash(V.AvailableSkillCredits))));
+    for(int32 Id=1;Id<=6;++Id)Key=HashCombine(Key,HashCombine(GetTypeHash(V.GetAttributeCurrent(Id)),GetTypeHash(V.GetAttributeXpSpent(Id))));
+    Key=HashCombine(Key,HashCombine(HashCombine(GetTypeHash(V.MaxHealth),GetTypeHash(V.MaxStamina)),GetTypeHash(V.MaxMana)));
+    Key=HashCombine(Key,HashCombine(HashCombine(GetTypeHash(V.HealthXpSpent),GetTypeHash(V.StaminaXpSpent)),GetTypeHash(V.ManaXpSpent)));
+    for(const auto& S:V.Skills)Key=HashCombine(Key,HashCombine(HashCombine(GetTypeHash(S.SkillId),GetTypeHash(S.AdvancementClass)),HashCombine(GetTypeHash(S.Current),GetTypeHash(S.XpSpent))));
+    return Key?Key:1;
+}
+uint32 UACEMobileWidget::LootKey() const
+{
+    if(!Client)return 0;
+    const int32 Container=Client->GetOpenExternalContainerGuid();
+    uint32 Key=HashCombine(GetTypeHash(Container),0x1007u);
+    if(Container)for(const auto& I:Client->GetPackItems(Container))Key=HashCombine(Key,ItemLookKey(I));
+    return Key;
 }
 bool UACEMobileWidget::IsFocus(const FACEWorldObject& O)
 {

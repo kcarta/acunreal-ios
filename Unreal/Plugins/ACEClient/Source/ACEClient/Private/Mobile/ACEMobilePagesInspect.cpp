@@ -16,6 +16,7 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/SNullWidget.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace K=ACEMobileKit;
 
@@ -51,14 +52,14 @@ TSharedRef<SWidget> Info(const FString& Label,const FString& Value,FLinearColor 
         +SVerticalBox::Slot().AutoHeight()[K::Text(Label,K::Font::Body(),K::Color::Label())]
         +SVerticalBox::Slot().AutoHeight().Padding(0,2,0,0)[K::Text(Value,K::Font::Subhead(),Color.A>0?Color:K::Color::Secondary(),true)]];
 }
-TSharedRef<SWidget> Meter(float F,FLinearColor Fill)
+TSharedRef<SWidget> Meter(TAttribute<float> F,FLinearColor Fill)
 {
-    F=FMath::Clamp(F,0.f,1.f);
+    auto Part=[F](bool bFilled){return TAttribute<float>::CreateLambda([F,bFilled](){const float V=FMath::Clamp(F.Get(),0.f,1.f);return FMath::Max(bFilled?V:1.f-V,.001f);});};
     return SNew(SBox).HeightOverride(8)[SNew(SOverlay)
         +SOverlay::Slot()[K::Material(SNullWidget::NullWidget,4,FMargin(0),false,K::Color::Fill())]
         +SOverlay::Slot()[SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().FillWidth(FMath::Max(F,.001f))[K::Material(SNullWidget::NullWidget,4,FMargin(0),false,Fill)]
-            +SHorizontalBox::Slot().FillWidth(FMath::Max(1.f-F,.001f))[SNullWidget::NullWidget]]];
+            +SHorizontalBox::Slot().FillWidth(Part(true))[K::Material(SNullWidget::NullWidget,4,FMargin(0),false,Fill)]
+            +SHorizontalBox::Slot().FillWidth(Part(false))[SNullWidget::NullWidget]]];
 }
 FString Kind(const FACEWorldObject* O,int32 Type)
 {
@@ -231,9 +232,24 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildPagesInspect(FName Page,FString& Subt
         float Health=-1;FString HealthText;
         if(Sel.bShowHealth)Health=Sel.HealthFraction;
         else if(A && A->MaxHealth>0)Health=float(A->Health)/A->MaxHealth;
-        if(Health>=0)
+        if(Health>=0 && Sel.bShowHealth)
         {
-            HealthText=A && A->bSuccess && A->MaxHealth>0 && !Sel.bShowHealth?FString::Printf(TEXT("%s / %s"),*FText::AsNumber(A->Health).ToString(),*FText::AsNumber(A->MaxHealth).ToString())
+            // Live: the bar and percentage follow the selection's health without rebuilding the page.
+            auto Live=[this,Guid=Sel.Guid,Health]()->float
+            {
+                if(!Client)return Health;
+                const FACESelectedObject S=Client->GetSelectedObject();
+                return S.Guid==Guid && S.bShowHealth?FMath::Clamp(S.HealthFraction,0.f,1.f):Health;
+            };
+            Card->AddSlot().AutoHeight().Padding(0,12,0,0)[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().FillWidth(1)[K::Text(TEXT("Health"),K::Font::Footnote(),K::Color::Secondary())]
+                +SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Font(K::Font::Footnote()).ColorAndOpacity(K::Color::Label())
+                    .Text_Lambda([Live](){return FText::FromString(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(Live()*100)));})]];
+            Card->AddSlot().AutoHeight().Padding(0,4,0,0)[Meter(TAttribute<float>::CreateLambda(Live),K::Color::Danger())];
+        }
+        else if(Health>=0)
+        {
+            HealthText=A && A->bSuccess && A->MaxHealth>0?FString::Printf(TEXT("%s / %s"),*FText::AsNumber(A->Health).ToString(),*FText::AsNumber(A->MaxHealth).ToString())
                 :FString::Printf(TEXT("%d%%"),FMath::RoundToInt(Health*100));
             Card->AddSlot().AutoHeight().Padding(0,12,0,0)[SNew(SHorizontalBox)
                 +SHorizontalBox::Slot().FillWidth(1)[K::Text(TEXT("Health"),K::Font::Footnote(),K::Color::Secondary())]
@@ -432,10 +448,15 @@ uint64 UACEMobileWidget::RefreshKeyInspect(FName Page) const
     const FACESelectedObject Sel=Client->GetSelectedObject();
     const auto Session=Client->GetSession();
     uint32 Key=HashCombine(GetTypeHash(Page),GetTypeHash(Sel.Guid));
-    Key=HashCombine(Key,GetTypeHash(Session?Session->GetInventoryDataRevision():0));
+    if(Page=="Give")Key=HashCombine(Key,GetTypeHash(Session?Session->GetInventoryDataRevision():0));
     if(Page=="Inspect")
     {
-        Key=HashCombine(Key,GetTypeHash(Sel.bShowHealth?FMath::RoundToInt(Sel.HealthFraction*100):-1));
+        // The object as shown (not the inventory revision, which moves on every mana tick).
+        // Health is bound live on the page, so only whether it shows matters here.
+        FACEWorldObject O;
+        if(Sel.Guid && Client->GetWorldObject(Sel.Guid,O))
+            Key=HashCombine(Key,HashCombine(ItemLookKey(O),HashCombine(GetTypeHash(O.ContainerId),HashCombine(GetTypeHash(O.WielderId),GetTypeHash(O.CurrentWieldedLocation)))));
+        Key=HashCombine(Key,GetTypeHash(Sel.bShowHealth));
         const FACEAppraisalInfo* A=Sel.Guid?Appraisals.Find(Sel.Guid):nullptr;
         if(!A && Sel.Guid && PC)if(const auto* B=PC->GetActionDeckBinder())if(B->LastAppraisal.ObjectGuid==Sel.Guid)A=&B->LastAppraisal;
         if(A)Key=HashCombine(Key,HashCombine(HashCombine(A->bSuccess?1u:2u,GetTypeHash(A->Health)),

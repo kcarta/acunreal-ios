@@ -201,7 +201,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildPagesSettings(FName Page,FString& Sub
                 const int32 Slot=Pick-1,Me=Client->GetPlayerGuid();
                 TArray<FACEWorldObject> Items=Client->GetPackItems(Me);
                 for(const auto& P:Client->GetPlayerPacks())Items.Append(Client->GetPackItems(P.Guid));
-                auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+                auto Grid=ACEMobileKit::WrapBox(TEXT("HotbarItemPicker"));
                 for(const auto& Item:Items)
                 {
                     UTexture2D* Bg=R?R->ResolveItemBackground(Item.ItemType,Item.IconUnderlayId):nullptr;

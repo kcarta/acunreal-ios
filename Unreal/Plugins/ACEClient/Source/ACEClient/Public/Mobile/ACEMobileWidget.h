@@ -116,8 +116,11 @@ private:
     void UpdateGestures();
 
     // ---- Text: fading feed (top left), pull-down log, speech/tell cards ----
-    struct FFeedLine {FString Text;FLinearColor Color=FLinearColor::White;int32 Type=0;double Time=0;};
+    struct FFeedLine {FString Text;FLinearColor Color=FLinearColor::White;int32 Type=0;double Time=0;uint64 Seq=0;};
     TArray<FFeedLine> Feed;
+    uint64 FeedSeq=0;
+    // What the open log box already shows, so a new line is appended instead of redrawing 150.
+    TWeakPtr<SVerticalBox> LogFilled;int32 LogFilledTab=-1;uint64 LogFilledSeq=0;
     bool bLogOpen=false,bLogDirty=true;
     int32 LogTab=0; // 0 all, 1 combat, 2 chat, 3 system
     int32 UnreadTells=0;
@@ -305,6 +308,10 @@ private:
     TSharedPtr<class SBox> InvCardHost;
     uint32 InvLayoutKey=0;
     uint32 InventoryLayoutKey() const;
+    /** What the Character and Loot pages show, so an unrelated item update (a mana tick) doesn't rebuild them. */
+    uint32 CharacterKey() const;
+    uint32 LootKey() const;
+    static uint32 ItemLookKey(const FACEWorldObject& O);
     TSharedRef<SWidget> BuildInventoryCard();
     void RefreshInventoryCard();
     static bool IsFocus(const FACEWorldObject& O);

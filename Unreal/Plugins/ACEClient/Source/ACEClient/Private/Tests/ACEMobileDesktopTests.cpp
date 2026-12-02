@@ -5,6 +5,8 @@
 #include "Mobile/ACEMobileSettings.h"
 #include "Mobile/ACEMobileKit.h"
 #include "Mobile/ACEMobileWidget.h"
+#include "Widgets/Layout/SWrapBox.h"
+#include "Widgets/Layout/SBox.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FACEMobileDesktopSizeTest,"ACE.Mobile.Desktop.Size",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::ClientContext|EAutomationTestFlags::EngineFilter)
@@ -70,6 +72,28 @@ bool FACEMobileDesktopLayoutTest::RunTest(const FString&)
         TestFalse(TEXT("Toolbar sits under the radar")+Where,Overlaps(Tools,Radar));
         TestTrue(TEXT("Action slots are at least a 28 pt click target")+Where,First.GetSize().Y/ACEMobile::DesktopUnitsPerPoint>=28.f);
     }
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FACEMobileSteadyWrapTest,"ACE.Mobile.Desktop.SteadyWrap",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ClientContext|EAutomationTestFlags::EngineFilter)
+bool FACEMobileSteadyWrapTest::RunTest(const FString&)
+{
+    // A rebuilt wrap box lays out at its last width on its first frame (no one-frame jump):
+    // five 100x20 cells in a 600-wide box are one row, not five.
+    auto Make=[](FName Id)
+    {
+        auto W=ACEMobileKit::WrapBox(Id);
+        for(int32 I=0;I<5;++I)W->AddSlot()[SNew(SBox).WidthOverride(100).HeightOverride(20)];
+        return W;
+    };
+    const FName Id(TEXT("SteadyWrapTest"));
+    auto First=Make(Id);
+    First->SlatePrepass(1.f);
+    TestTrue(TEXT("A never-seen box starts at Slate's 100 px default"),First->GetDesiredSize().Y>=99.f);
+    First->Tick(FGeometry::MakeRoot(FVector2D(600,200),FSlateLayoutTransform()),0,0);
+    auto Rebuilt=Make(Id);
+    Rebuilt->SlatePrepass(1.f);
+    TestEqual(TEXT("A rebuilt box starts at its last width"),(float)Rebuilt->GetDesiredSize().Y,20.f);
     return true;
 }
 #endif

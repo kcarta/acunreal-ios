@@ -19,6 +19,7 @@
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SBackgroundBlur.h"
@@ -334,10 +335,61 @@ FString PointerWording(const FString& Value)
     }
     return Out;
 }
+namespace
+{
+    // Last laid-out widths, so a rebuilt widget starts at the width it will end up with.
+    TMap<FName,float>& WrapWidths(){static TMap<FName,float> M;return M;}
+    TMap<uint32,float>& TextWidths(){static TMap<uint32,float> M;return M;}
+    class SKitWrap : public SWrapBox
+    {
+    public:
+        FName Id;
+        virtual void Tick(const FGeometry& Geo,const double Now,const float Delta) override
+        {
+            SWrapBox::Tick(Geo,Now,Delta);
+            const float W=(float)Geo.GetLocalSize().X;
+            if(W>=1.f)WrapWidths().Add(Id,W);
+        }
+    };
+    class SKitText : public STextBlock
+    {
+    public:
+        uint32 Key=0;
+        mutable bool bDrawn=false;
+        // Until the first paint, wrap at the remembered width; after it, STextBlock's own
+        // auto-wrap (which uses the painted width) takes over.
+        float FirstWrap() const
+        {
+            if(bDrawn)return 0.f;
+            const float* W=TextWidths().Find(Key);return W?*W:0.f;
+        }
+        virtual int32 OnPaint(const FPaintArgs& Args,const FGeometry& Geo,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bParentEnabled) const override
+        {
+            const float W=(float)Geo.GetLocalSize().X;
+            if(W>=1.f){TextWidths().Add(Key,W);bDrawn=true;}
+            return STextBlock::OnPaint(Args,Geo,Cull,Out,Layer,Style,bParentEnabled);
+        }
+    };
+}
+TSharedRef<SWrapBox> WrapBox(FName Id)
+{
+    const float* Seen=WrapWidths().Find(Id);
+    TSharedRef<SKitWrap> W=SNew(SKitWrap).UseAllottedSize(true).PreferredSize(Seen?*Seen:100.f);
+    W->Id=Id;
+    return W;
+}
+TSharedRef<STextBlock> WrapText(const FString& Value,const FSlateFontInfo& Font,FLinearColor Color,FName Group)
+{
+    TSharedRef<SKitText> T=SNew(SKitText).Text(FText::FromString(Value)).Font(Font).ColorAndOpacity(Color).AutoWrapText(true);
+    T->Key=Group.IsNone()?GetTypeHash(Value):HashCombine(GetTypeHash(Group),0x5EADu);
+    T->SetWrapTextAt(TAttribute<float>::CreateLambda([Weak=TWeakPtr<SKitText>(T)](){const auto Pinned=Weak.Pin();return Pinned?Pinned->FirstWrap():0.f;}));
+    return T;
+}
 TSharedRef<SWidget> Text(const FString& Value,const FSlateFontInfo& Font,FLinearColor Color,bool bWrap)
 {
+    if(bWrap)return WrapText(PointerWording(Value),Font,Color);
     auto T=SNew(STextBlock).Text(FText::FromString(PointerWording(Value))).Font(Font).ColorAndOpacity(Color);
-    if(bWrap)T->SetAutoWrapText(true);else T->SetOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+    T->SetOverflowPolicy(ETextOverflowPolicy::Ellipsis);
     return T;
 }
 TSharedRef<SWidget> CapsText(const FString& Value,FLinearColor Color,float Size)

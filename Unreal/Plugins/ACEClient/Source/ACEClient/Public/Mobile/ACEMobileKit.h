@@ -5,6 +5,8 @@
 #include "Fonts/SlateFontInfo.h"
 
 class UTexture2D;
+class SWrapBox;
+class STextBlock;
 
 /**
  * Visual system ("codex", Docs/macOS/DESIGN.md): ink ground, parchment text, AC gold for
@@ -89,6 +91,14 @@ namespace ACEMobileKit
     /** Mac: "tap" and "long-press" in page text become "click" and "right-click" (and keys as above). */
     ACECLIENT_API FString PointerWording(const FString& Value);
     ACECLIENT_API TSharedRef<SWidget> Text(const FString& Value, const FSlateFontInfo& Font, FLinearColor Color, bool bWrap = false);
+    /**
+     * Steady layout (Docs/macOS/DESIGN.md): Slate lays a new wrap box out at 100 px and a new
+     * wrapped paragraph as one long line until it has been drawn once, so every rebuilt panel
+     * jumped for a frame. These remember the width they last had (per Id, or per text for a
+     * paragraph without a Group) and start there.
+     */
+    ACECLIENT_API TSharedRef<SWrapBox> WrapBox(FName Id);
+    ACECLIENT_API TSharedRef<STextBlock> WrapText(const FString& Value, const FSlateFontInfo& Font, FLinearColor Color, FName Group = NAME_None);
     /** A label in small capitals. */
     ACECLIENT_API TSharedRef<SWidget> CapsText(const FString& Value, FLinearColor Color, float Size = 11.f);
     /** The codex marker: a square turned 45 degrees. */

@@ -414,7 +414,7 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
         {
             const auto Colors=Model.ColorSamples(Field);
             if(Colors.Num()<2)return;
-            auto Wrap=SNew(SWrapBox).UseAllottedSize(true);
+            auto Wrap=ACEMobileKit::WrapBox(TEXT("CreatorSwatches"));
             for(int32 I=0;I<Colors.Num();++I)Wrap->AddSlot()[Swatch(Colors[I],IsOn(I),[this,Pick,I](){Pick(I);BuildPanel();})];
             Row(Label,Wrap);
         };
@@ -450,7 +450,7 @@ TSharedRef<SWidget> UACEMobileWidget::CreatorStep()
             const auto Colors=Model.GearColors(Slot);const auto Samples=Model.ColorSamples(5+Slot);
             if(Colors.Num()>1 && Samples.Num()==Colors.Num())
             {
-                auto Wrap=SNew(SWrapBox).UseAllottedSize(true);
+                auto Wrap=ACEMobileKit::WrapBox(TEXT("CreatorGearColors"));
                 for(int32 I=0;I<Colors.Num();++I)Wrap->AddSlot()[Swatch(Samples[I],Colors[I]==Sel.GearColor[Slot],[this,Slot,C=Colors[I]](){Creation->Selection.GearColor[Slot]=C;BuildPanel();})];
                 Row(TEXT("   Colour"),Wrap);
             }

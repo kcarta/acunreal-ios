@@ -391,7 +391,8 @@ uint64 UACEMobileWidget::RefreshKeyTrade(FName Page) const
     const auto Session=Client->GetSession();
     auto* B=TradeBinderOf(PC);
     uint64 Key=TradeMix(0xcbf29ce484222325ull,GetTypeHash(Page));
-    Key=TradeMix(Key,Session?Session->GetInventoryDataRevision():0);
+    // Your items as shown, not the inventory revision (which moves on every mana tick).
+    Key=TradeMix(Key,InventoryLayoutKey());
     if(Page=="Vendor")
     {
         Key=TradeMix(Key,uint32(Client->GetOpenVendorGuid()));

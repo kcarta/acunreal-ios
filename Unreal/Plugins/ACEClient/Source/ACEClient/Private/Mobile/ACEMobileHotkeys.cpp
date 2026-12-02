@@ -1,6 +1,7 @@
 // iPhone touch HUD, Phase 7: hotkey slots and sets, command search, chat helpers.
 // Docs: Unreal/Docs/IOS_PORT_REVIEW.md; design: Docs/iOS/DESIGN.md ("Rare functions").
 #include "Mobile/ACEMobileWidget.h"
+#include "Mobile/ACEMobileKit.h"
 #include "ACEPlayerController.h"
 #include "ACEClientSubsystem.h"
 #include "ACEDatSubsystem.h"
@@ -21,7 +22,7 @@ namespace
 {
 const FLinearColor HkGold(.78f,.60f,.27f),HkInk(.018f,.025f,.037f),HkText(.96f,.93f,.85f),HkMuted(.65f,.74f,.79f);
 TSharedRef<STextBlock> HkLabel(const FString& Value,int32 Size=20,FLinearColor Color=HkText)
-{return SNew(STextBlock).Text(FText::FromString(Value)).Font(FCoreStyle::GetDefaultFontStyle("Regular",Size)).ColorAndOpacity(Color).AutoWrapText(true);}
+{return ACEMobileKit::WrapText(Value,FCoreStyle::GetDefaultFontStyle("Regular",Size),Color);}
 TSharedRef<SWidget> HkButton(const FString& Label,TFunction<void()> Click,bool Active=false,int32 Font=18)
 {
     static const FButtonStyle Normal=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(HkInk,8,HkGold,1.5f))
@@ -102,7 +103,7 @@ void UACEMobileWidget::BuildAssignPage(TSharedRef<SVerticalBox> Body)
     for(int32 I=0;I<Settings->HotkeySets.Num();++I)
         Sets->AddSlot().FillWidth(1).Padding(3)[HkButton(Settings->HotkeySets[I].Name,[this,I](){Settings->ActiveHotkeySet=I;Settings->SaveConfig();NextPresentationRefresh=0;BuildPanel();},I==Settings->ActiveHotkeySet)];
     Body->AddSlot().AutoHeight()[Sets];
-    auto Section=[&](const FString& Title){Body->AddSlot().AutoHeight().Padding(6,14,6,4)[HkLabel(Title,20,HkMuted)];auto Grid=SNew(SWrapBox).UseAllottedSize(true);Body->AddSlot().AutoHeight()[Grid];return Grid;};
+    auto Section=[&](const FString& Title){Body->AddSlot().AutoHeight().Padding(6,14,6,4)[HkLabel(Title,20,HkMuted)];auto Grid=ACEMobileKit::WrapBox(TEXT("HotkeyChoices"));Body->AddSlot().AutoHeight()[Grid];return Grid;};
     auto Choice=[this,Slot](TSharedRef<SWrapBox> Grid,const FString& Label,const FString& Binding)
     {Grid->AddSlot().Padding(3)[SNew(SBox).WidthOverride(230)[HkButton(Label,[this,Slot,Binding](){AssignHotkey(Slot,Binding);ClosePanel();})]];};
     {auto G=Section(TEXT("Actions"));for(const TCHAR* A:HotkeyActions)Choice(G,A,FString(TEXT("Action:"))+A);}

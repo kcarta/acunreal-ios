@@ -83,7 +83,7 @@ void UACEMobileWidget::ChatReceived(const FString& Text,const FString& Sender,in
 {
     bChatDirty=true;LastChatTime=FPlatformTime::Seconds();
     FFeedLine Line;Line.Text=FormatChat(Text,Sender,Type).Replace(TEXT("\n"),TEXT(" "));Line.Type=Type;Line.Time=LastChatTime;
-    Line.Color=ACERetailChat::Color(Type);
+    Line.Color=ACERetailChat::Color(Type);Line.Seq=++FeedSeq;
     Feed.Add(MoveTemp(Line));
     if(Feed.Num()>300)Feed.RemoveAt(0,Feed.Num()-300);
     bLogDirty=true;
@@ -151,7 +151,7 @@ void UACEMobileWidget::RebuildLog()
         +SHorizontalBox::Slot().FillWidth(1)[K::Segmented({TEXT("All"),TEXT("Combat"),TEXT("Chat"),TEXT("System"),TEXT("Fellow"),TEXT("Alleg")},LogTab,[this](int32 I){LogTab=I;bLogDirty=true;RebuildLog();})]
         +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6,0,0,0)[Close];
     // Saved one-tap phrases, sent to the current tab's channel.
-    auto PhraseBox=SNew(SWrapBox).UseAllottedSize(true);
+    auto PhraseBox=ACEMobileKit::WrapBox(TEXT("ChatPhrases"));
     if(bPhrasesOpen && Settings)
     {
         for(int32 I=0;I<Settings->Phrases.Num();++I)
@@ -192,14 +192,31 @@ void UACEMobileWidget::RefreshLogLines()
     if(!bLogOpen || !LogLines || !bLogDirty)return;
     bLogDirty=false;
     const bool AtEnd=!LogScroll || LogScroll->GetScrollOffsetOfEnd()-LogScroll->GetScrollOffset()<24;
-    LogLines->ClearChildren();
-    // The newest 150 lines of the chosen tab.
-    TArray<const FFeedLine*> Lines;
-    for(const auto& Line:Feed)if(LogTabMatches(LogTab,Line.Type))Lines.Add(&Line);
-    for(int32 I=FMath::Max(0,Lines.Num()-150);I<Lines.Num();++I)
-        LogLines->AddSlot().AutoHeight().Padding(4,2)[SNew(STextBlock).Text(FText::FromString(Lines[I]->Text))
-            .Font(FCoreStyle::GetDefaultFontStyle("Regular",ACEMobile::IsDesktopUI()?17:16)).AutoWrapText(true).ColorAndOpacity(FMath::Lerp(Lines[I]->Color,FLinearColor(FColor(0xED,0xE4,0xCF)),.3f)) // retail hues, eased toward parchment
-            .ShadowOffset(FVector2D(1,1)).ShadowColorAndOpacity(FLinearColor(0,0,0,ACEMobile::IsDesktopUI()?.8f:0.f))];
+    constexpr int32 MaxLines=150;
+    const bool bDesktop=ACEMobile::IsDesktopUI();
+    auto AddLine=[&](const FFeedLine& L)
+    {
+        // Every line shares one width, so a new line wraps right on its first frame.
+        auto T=ACEMobileKit::WrapText(L.Text,FCoreStyle::GetDefaultFontStyle("Regular",bDesktop?17:16),FMath::Lerp(L.Color,FLinearColor(FColor(0xED,0xE4,0xCF)),.3f),bDesktop?FName("DeskLog"):FName("TouchLog")); // retail hues, eased toward parchment
+        T->SetShadowOffset(FVector2D(1,1));T->SetShadowColorAndOpacity(FLinearColor(0,0,0,bDesktop?.8f:0.f));
+        LogLines->AddSlot().AutoHeight().Padding(4,2)[T];
+    };
+    if(LogFilled.Pin()==LogLines && LogFilledTab==LogTab)
+    {
+        // Same box and tab: append what arrived since, then trim from the top.
+        for(const auto& Line:Feed)if(Line.Seq>LogFilledSeq && LogTabMatches(LogTab,Line.Type))AddLine(Line);
+        while(LogLines->NumSlots()>MaxLines)LogLines->RemoveSlot(LogLines->GetChildren()->GetChildAt(0));
+    }
+    else
+    {
+        LogLines->ClearChildren();
+        // The newest 150 lines of the chosen tab.
+        TArray<const FFeedLine*> Lines;
+        for(const auto& Line:Feed)if(LogTabMatches(LogTab,Line.Type))Lines.Add(&Line);
+        for(int32 I=FMath::Max(0,Lines.Num()-MaxLines);I<Lines.Num();++I)AddLine(*Lines[I]);
+        LogFilled=LogLines;LogFilledTab=LogTab;
+    }
+    LogFilledSeq=FeedSeq;
     if(AtEnd && LogScroll)LogScroll->ScrollToEnd();
 }
 void UACEMobileWidget::RefreshCards()

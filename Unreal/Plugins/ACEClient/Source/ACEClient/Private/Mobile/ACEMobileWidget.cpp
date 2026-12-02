@@ -47,7 +47,7 @@ namespace
 const FLinearColor Gold(.78f,.60f,.27f),MobilePanelInk(.018f,.025f,.037f),TextColor(.96f,.93f,.85f);
 constexpr int32 WheelCount=8;
 TSharedRef<STextBlock> Text(const FString& Value,int32 Size=22)
-{return SNew(STextBlock).Text(FText::FromString(Value)).Font(FCoreStyle::GetDefaultFontStyle("Regular",Size)).ColorAndOpacity(TextColor).AutoWrapText(true);}
+{return ACEMobileKit::WrapText(Value,FCoreStyle::GetDefaultFontStyle("Regular",Size),TextColor);}
 TSharedRef<SWidget> Button(const FString& Label,TFunction<void()> Action,bool Enabled=true,int32 Font=22)
 {
     static const FButtonStyle Style=FButtonStyle()
@@ -203,7 +203,7 @@ void UACEMobileWidget::RefreshChat()
         const bool AtEnd=!Scroll || Scroll->GetScrollOffsetOfEnd()-Scroll->GetScrollOffset()<32;
         Lines->ClearChildren();const auto& History=Client->GetChatHistory();
         for(int32 I=FMath::Max(0,History.Num()-100);I<History.Num();++I)
-            Lines->AddSlot().AutoHeight().Padding(4)[SNew(STextBlock).Text(FText::FromString(History[I].Text)).Font(FCoreStyle::GetDefaultFontStyle("Regular",Font)).AutoWrapText(true).ColorAndOpacity(ACERetailChat::Color(History[I].Type))];
+            Lines->AddSlot().AutoHeight().Padding(4)[ACEMobileKit::WrapText(History[I].Text,FCoreStyle::GetDefaultFontStyle("Regular",Font),ACERetailChat::Color(History[I].Type),Font==22?FName("ChatPanel"):FName("PinnedChat"))];
         if(AtEnd && Scroll)Scroll->ScrollToEnd();
     };
     Refresh(ChatLines,ChatScroll,22);Refresh(PinnedChatLines,PinnedChatScroll,15);bChatDirty=false;
@@ -646,11 +646,14 @@ void UACEMobileWidget::UpdateMobile()
     if(!Panel.IsNone())
     {
         uint64 Key=0;
-        if(Panel=="Inventory" || Panel=="Loot" || Panel=="Character")
+        if(Panel=="Inventory")
         {
             const auto V=Client->GetPlayerVitals();
             Key=HashCombine(GetTypeHash(Client->GetSession()?Client->GetSession()->GetInventoryDataRevision():0),HashCombine(GetTypeHash(V.AvailableExperience),GetTypeHash(V.AvailableSkillCredits)));
         }
+        // Not the inventory revision: it also moves on every owned item's mana tick.
+        else if(Panel=="Character")Key=CharacterKey();
+        else if(Panel=="Loot")Key=LootKey();
         else Key=HashCombine(HashCombine(RefreshKeyInspect(Panel),RefreshKeyTrade(Panel)),HashCombine(RefreshKeySocial(Panel),RefreshKeySettings(Panel)));
         if(Key!=KitRefreshKey)
         {
@@ -793,7 +796,7 @@ void UACEMobileWidget::BuildPanel()
     Content->AddSlot().FillHeight(1).Padding(8)[Scroll];
     if(Page=="Menu")
     {
-        auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+        auto Grid=ACEMobileKit::WrapBox(TEXT("MenuGrid"));
         const bool HasPlugins=HeaderButtons().Contains("Plugins");
         for(FName P:{FName("Inventory"),FName("Inspect"),FName("Equipment"),FName("Spellbook"),FName("Hotbars"),FName("Character"),FName("Fellowship"),FName("Allegiance"),FName("Map"),FName("Loot"),FName("Vendor"),FName("Trade"),FName("Salvage"),FName("Plugins"),FName("Options"),FName("Chat"),FName("Touch settings"),FName("Video"),FName("Combat settings"),FName("Buffs"),FName("Quick"),FName("Search"),FName("Cheats")})
             if(P!="Plugins" || HasPlugins)Grid->AddSlot().Padding(4)[SNew(SBox).WidthOverride(210)[MenuTile(P,[this,P](){OpenPanel(P);})]];
@@ -832,7 +835,7 @@ void UACEMobileWidget::BuildPanel()
         {
             auto* B=PC->GetActionDeckBinder();
             Body->AddSlot().AutoHeight().Padding(8)[Text(O.Name,26)];
-            auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+            auto Grid=ACEMobileKit::WrapBox(TEXT("TargetActions"));
             auto Add=[&](const FString& Label,TFunction<void()> Do){Grid->AddSlot().Padding(4)[SNew(SBox).WidthOverride(280)[Button(Label,MoveTemp(Do))]];};
             Add(UseLabel(),[this](){ClosePanel();PC->MobileAction("Use");});
             if(O.IsWorldLootable())Add(TEXT("Pick up"),[this](){ClosePanel();PC->MobileAction("Pick up");});
@@ -859,7 +862,7 @@ void UACEMobileWidget::BuildPanel()
         Actions->AddSlot().FillWidth(1).Padding(3)[Button(TEXT("Refresh (< 5 min)"),[this](){StartBuffs(true);ClosePanel();})];
         if(!BuffQueue.IsEmpty())Actions->AddSlot().FillWidth(1).Padding(3)[Button(TEXT("Stop"),[this](){StopBuffs(TEXT("stopped"));BuildPanel();})];
         Body->AddSlot().AutoHeight()[Actions];
-        auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+        auto Grid=ACEMobileKit::WrapBox(TEXT("BuffGrid"));
         auto* Dat=GetGameInstance()->GetSubsystem<UACEDatSubsystem>();
         for(int32 Spell:Client->GetSpellBar(Client->GetActiveSpellBar()))if(Spell)
         {
@@ -884,7 +887,7 @@ void UACEMobileWidget::BuildPanel()
     {
         // Long press on Menu: travel, sitting and emotes (the design's radial wheel).
         auto* B=PC->GetActionDeckBinder();
-        auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+        auto Grid=ACEMobileKit::WrapBox(TEXT("QuickGrid"));
         auto Add=[&](const FString& Label,TFunction<void()> Do){Grid->AddSlot().Padding(4)[SNew(SBox).WidthOverride(220)[Button(Label,[this,Do=MoveTemp(Do)](){ClosePanel();Do();})]];};
         Add(TEXT("Lifestone recall"),[this](){Client->SendTeleToLifestone();});
         Add(TEXT("Marketplace recall"),[this](){Client->SendTeleToMarketplace();});
@@ -910,7 +913,7 @@ void UACEMobileWidget::BuildPanel()
         if(B)
         {
             auto Run=[this,B](const FString& Command){B->DispatchActionDeckCommand(Command);ClosePanel();SetLogOpen(true);};
-            auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+            auto Grid=ACEMobileKit::WrapBox(TEXT("AdminGrid"));
             auto Add=[&](const FString& Label,const FString& Command){Grid->AddSlot().Padding(4)[SNew(SBox).WidthOverride(220)[Button(Label,[Run,Command](){Run(Command);},true,18)]];};
             Add(TEXT("God mode"),TEXT("@god"));Add(TEXT("Back to mortal"),TEXT("@ungod"));
             Add(TEXT("Never die: on"),TEXT("@neversaydie on"));Add(TEXT("Never die: off"),TEXT("@neversaydie off"));
@@ -1030,7 +1033,7 @@ void UACEMobileWidget::BuildPanel()
     else if(Page=="Rebind" && Layout.IsValidIndex(SelectedControl))
     {
         Body->AddSlot().AutoHeight()[Text(Layout[SelectedControl].Id.ToString()+TEXT(" — choose an action"))];
-        auto Grid=SNew(SWrapBox).UseAllottedSize(true);
+        auto Grid=ACEMobileKit::WrapBox(TEXT("RebindChoices"));
         const bool Fixed=Layout[SelectedControl].Id=="Move" || Layout[SelectedControl].Id=="Turn";
         if(Fixed)Body->AddSlot().AutoHeight()[Text(TEXT("The D-pad and turn buttons can be moved and resized. Their movement function is fixed."))];
         else for(FName A:ACEMobile::Actions())Grid->AddSlot().Padding(4)[SNew(SBox).WidthOverride(210)[Button(A.ToString(),[this,A](){Rebind(A);})]];
@@ -1120,7 +1123,7 @@ void UACEMobileWidget::BuildCharacterCreation(TSharedRef<SVerticalBox> Body)
     if(CreationTab==0)
     {
         TArray<uint32> Ids;Model.Heritages.GetKeys(Ids);Ids.Sort();
-        auto Choices=SNew(SWrapBox).UseAllottedSize(true);
+        auto Choices=ACEMobileKit::WrapBox(TEXT("HeritageChoices"));
         for(uint32 Id:Ids)Choices->AddSlot().Padding(4)[Button((Id==Selection.Heritage?TEXT("Selected: "):TEXT(""))+Model.Heritages[Id].Name,[this,Id](){Creation->SelectHeritage(Id);BuildPanel();})];
         Body->AddSlot().AutoHeight()[Choices];
         if(const auto* H=Model.Heritage())for(const auto& Sex:H->Sexes)

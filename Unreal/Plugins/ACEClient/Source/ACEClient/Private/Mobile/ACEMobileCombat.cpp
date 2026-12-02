@@ -27,7 +27,7 @@ bool UACEMobileWidget::IsControlShown(const FACETouchControl& C)const
 }
 void UACEMobileWidget::LocalLine(const FString& Text)
 {
-    FFeedLine Line;Line.Text=Text;Line.Type=ACEChatMessageType::System;Line.Time=FPlatformTime::Seconds();Line.Color=FLinearColor(.85f,.85f,.6f);
+    FFeedLine Line;Line.Text=Text;Line.Type=ACEChatMessageType::System;Line.Time=FPlatformTime::Seconds();Line.Color=FLinearColor(.85f,.85f,.6f);Line.Seq=++FeedSeq;
     Feed.Add(MoveTemp(Line));bLogDirty=true;
 }
 

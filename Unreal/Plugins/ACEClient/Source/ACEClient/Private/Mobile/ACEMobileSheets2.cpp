@@ -57,7 +57,7 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage2(FName Page,FString& Subtitle
     {
         Subtitle=FString::Printf(TEXT("%d spells known"),Client->GetKnownSpells().Num());
         Body->AddSlot().AutoHeight()[Field(BookQuery,TEXT("Search your spells"),[this](const FString& Q){BookQuery=Q;RefreshBookResults();})];
-        auto Chips=SNew(SWrapBox).UseAllottedSize(true);
+        auto Chips=ACEMobileKit::WrapBox(TEXT("SpellbookChips"));
         const TCHAR* Schools[]={TEXT("All"),TEXT("War"),TEXT("Life"),TEXT("Item"),TEXT("Creature"),TEXT("Void")};
         for(int32 I=0;I<6;++I)Chips->AddSlot().Padding(2,6)[K::Chip(Schools[I],BookSchool==I,[this,I](){BookSchool=I;BuildPanel();})];
         Chips->AddSlot().Padding(8,6,2,6)[K::Chip(BookLevel?FString::Printf(TEXT("Level %d"),BookLevel):TEXT("Any level"),BookLevel!=0,[this](){BookLevel=(BookLevel+1)%9;BuildPanel();})];
