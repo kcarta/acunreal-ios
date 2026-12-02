@@ -14,7 +14,8 @@
 #               memory at full width)
 #   CONFIG      Development (default) or Shipping
 #
-# The app is ad hoc signed by Build/Mac/Finalize-App.py (no notarization). DAT files are
+# Build/Mac/Finalize-App.py signs the app (no notarization): with your local certificate if
+# Build/Mac/Make-Signing-Identity.sh made one (keychain access survives rebuilds), else ad hoc. DAT files are
 # not packaged: point the login screen's DAT folder setting at your retail files, as with v157.3.
 set -euo pipefail
 
@@ -76,7 +77,7 @@ git -C "$UNREAL_DIR" checkout -- Content/ACE/RuntimeMaterials 2>/dev/null || tru
 
 APP="$(find "$ARCHIVE_DIR" -maxdepth 3 -name '*.app' -type d -newer "$EDITOR_LOG" | head -1)"
 [[ -n "$APP" ]] || { echo "No .app found in $ARCHIVE_DIR" >&2; exit 1; }
-# 3. Branding, version and ad hoc signature.
+# 3. Branding, version and signature.
 python3 "$HERE/Finalize-App.py" "$APP"
 echo "App: $APP"
 [[ "$OPEN" == 1 ]] && open "$APP"

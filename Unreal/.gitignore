@@ -21,6 +21,7 @@ Saved/
 !/Build/Mac/Application.icns
 !/Build/Mac/Finalize-App.py
 !/Build/Mac/Ensure-Retina-Plist.sh
+!/Build/Mac/Make-Signing-Identity.sh
 !/Build/Mac/Preview-PluginBar.sh
 !/Build/Mac/build_mac.sh
 !/Build/Mac/preview_mac_ui.sh
@@ -61,3 +62,5 @@ Saved/
 
 # Local iPhone signing (team id, bundle prefix): see Build/iOS/signing-template.ini
 /Config/IOS/GeneratedIOSEngine.ini
+# Per-Mac settings, such as the local signing identity (Build/Mac/Make-Signing-Identity.sh).
+/Config/User*.ini

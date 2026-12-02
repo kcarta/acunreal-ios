@@ -109,12 +109,16 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - UE copies its game `Info.Template.plist` into `Build/Mac/Resources/` (git-ignored) and that copy says `NSHighResolutionCapable = false`. UE reads the key into `FMacPlatformApplicationMisc::bIsHighResolutionCapable`, so the high DPI request is ignored, and macOS treats the app as non-Retina.
   - `ACUnreal.uproject` `PreBuildSteps` (Mac) runs `Build/Mac/Ensure-Retina-Plist.sh`, which sets the key to true in that copy before every build.
   - The Video page now names the cause when Retina is off: the Info.plist key, or the request not reaching the engine.
+- **Keychain prompt after every build:** saved logins live in the login keychain (`ACELoginKeychainMac.cpp`), whose access list trusts the app by its code signature. An ad hoc signature (`codesign --sign -`, Xcode's "Sign to Run Locally") is a hash of that exact build, so every new build was a stranger and macOS asked again.
+  - `Build/Mac/Make-Signing-Identity.sh` (run once per Mac) creates a self-signed "ACUnreal Local Signing" code-signing certificate in the login keychain, trusts it for code signing, and writes `Config/UserEngine.ini` (git-ignored). That file switches the Xcode project's Mac signing to the certificate (`bMacSignToRunLocally=False`, `MacSigningIdentity`). Regenerate the Xcode project after running it.
+  - `Finalize-App.py` (the `build_mac.sh` route) signs with that certificate when it exists, or with `ACE_MAC_SIGN_IDENTITY` (for example an Apple Development identity). It still signs ad hoc on a Mac without one.
+  - Signed with the certificate, every build has the same designated requirement (bundle id + certificate), so one "Always Allow" covers later builds.
 - **Hover highlight never cleared:** `SKitPressable::OnMouseLeave` (and the HUD surface) didn't call the base `OnMouseLeave`, which resets Slate's hovered state.
 - **Attributes:** sliders replace click-per-point steppers.
 
 ## Not verified (needs a Mac)
 
-- The Mac build itself: Xcode, `build_mac.sh`, cooking and signing.
+- The Mac build itself: Xcode, `build_mac.sh`, cooking and signing, including `Make-Signing-Identity.sh` and Xcode accepting the self-signed identity.
 - **⌘ shortcuts:** they rely on `FInputChord::bCmd` reaching `AACEPlayerController::InputKey` (⌘W, ⌘[, ⌘, , ⌘F, ⌘1–5, ⌃⌘S). UE's Mac menu bar may claim ⌘Q and ⌘H first, which is intended.
 - **Retina:** `SWindow::GetDPIScaleFactor()` should be 2 with high DPI on, so HUD size should match on Retina and external displays.
 - **Text fields and fullscreen:** that Esc leaves the chat field, and the existing fullscreen notch fix (`ACEDesktopDisplay`) together with the kit windows.
