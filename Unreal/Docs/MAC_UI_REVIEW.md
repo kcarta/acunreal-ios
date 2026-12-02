@@ -101,6 +101,10 @@ Implemented 2026-12-01 on branch `mac-ui` (from `ios-port`, commit `b6a14b4ad`).
   - The HUD keeps its size, because `DesktopLogicalSize` divides by the window's DPI scale.
   - The retail interface keeps the default, because its 800x600 scaling is computed from pixel sizes.
   - 3D cost rises with the pixel count. The Video page's resolution scale can lower it.
+- **Text still fuzzy (second report, 2026-12-02):** two more ways the picture could end up stretched are now closed.
+  - Exclusive fullscreen on macOS switches the display to the saved resolution (1920x1080 by default) and the screen scales it up. With the Mac interface, `FACEDesktopDisplay::SharpMode` turns it into borderless fullscreen at native pixels: at startup (a saved `FullscreenMode=0`), on ⌥↩/F11 and in `ApplyModeChange`.
+  - `Finalize-App.py` sets `NSHighResolutionCapable` in Info.plist. Without it the engine ignores the high DPI request.
+  - The Video page ends with "Drawing at W x H pixels (Retina, 2x), …", and the log has `ACE display:` lines, so a run shows which case applies.
 - **Hover highlight never cleared:** `SKitPressable::OnMouseLeave` (and the HUD surface) didn't call the base `OnMouseLeave`, which resets Slate's hovered state.
 - **Attributes:** sliders replace click-per-point steppers.
 

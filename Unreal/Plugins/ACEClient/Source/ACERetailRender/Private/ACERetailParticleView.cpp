@@ -148,8 +148,11 @@ class FACERetailRenderModule : public IModuleInterface
     virtual void StartupModule() override
     {
 #if PLATFORM_MAC
-        if(ACERetailRenderStartup::WantsMacInterface())
-            GConfig->SetBool(TEXT("/Script/Engine.UserInterfaceSettings"),TEXT("bAllowHighDPIInGameMode"),true,GEngineIni);
+        {
+            const bool bMac=ACERetailRenderStartup::WantsMacInterface();
+            if(bMac)GConfig->SetBool(TEXT("/Script/Engine.UserInterfaceSettings"),TEXT("bAllowHighDPIInGameMode"),true,GEngineIni);
+            UE_LOG(LogTemp,Log,TEXT("ACE display: %s interface, Retina drawing %s"),bMac?TEXT("Mac"):TEXT("classic"),bMac?TEXT("requested"):TEXT("left to the engine default"));
+        }
 #endif
         const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("ACEClient"));
         check(Plugin);

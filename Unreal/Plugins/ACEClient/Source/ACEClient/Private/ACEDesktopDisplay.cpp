@@ -1,6 +1,7 @@
 #include "ACEDesktopDisplay.h"
 #include "ACEPlayerController.h"
 #include "ACERuntimeOptions.h"
+#include "Mobile/ACEMobileSettings.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Engine/GameViewportClient.h"
@@ -18,6 +19,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "RHI.h"
+#include "HAL/PlatformApplicationMisc.h"
 #if PLATFORM_LINUX
 #include <SDL3/SDL.h>
 #endif
@@ -125,7 +127,8 @@ public:
             if (Mode!=EWindowMode::Windowed && !Window->IsWindowMinimized())
                 if (auto* Settings=UGameUserSettings::GetGameUserSettings())
                 {
-                    MacFullscreenMode=Mode; MacFullscreenFix=1; MacFullscreenAt=Now+.25;
+                    MacFullscreenMode=FACEDesktopDisplay::SharpMode(Mode); MacFullscreenFix=1; MacFullscreenAt=Now+.25;
+                    UE_LOG(LogTemp,Log,TEXT("ACE display: start %s, %s"),Mode==EWindowMode::Fullscreen?TEXT("fullscreen"):TEXT("borderless"),*FACEDesktopDisplay::DescribeDrawing(PC));
                     Settings->SetFullscreenMode(EWindowMode::Windowed);
                     Settings->ApplyResolutionSettings(false);
                     return;
@@ -192,7 +195,7 @@ public:
         if (Preview.Pending) { FACEDesktopDisplay::FinishModeChange(false); return true; }
         const auto Actual=Window->GetWindowMode();
         if (Actual==EWindowMode::Windowed) SavePosition(Window->GetPositionInScreen());
-        const auto Next=FACEDesktopDisplay::ToggleMode(Actual,Settings->GetPreferredFullscreenMode());
+        const auto Next=FACEDesktopDisplay::SharpMode(FACEDesktopDisplay::ToggleMode(Actual,Settings->GetPreferredFullscreenMode()));
         const auto Size=FACEDesktopDisplay::ResolveResolution(Actual,Next,Settings->GetScreenResolution(),
             FACEDesktopDisplay::GetMonitorResolution(PC),false);
         FACEDesktopDisplay::ApplyModeChange(PC,Next,Size);
@@ -298,6 +301,30 @@ TArray<FIntPoint> FACEDesktopDisplay::GetAvailableResolutions(AACEPlayerControll
     return BuildResolutionOptions(Reported,GetMonitorResolution(PC),Settings?Settings->GetScreenResolution():FIntPoint::ZeroValue,IncludeCommonSizes);
 }
 
+EWindowMode::Type FACEDesktopDisplay::SharpMode(EWindowMode::Type Mode)
+{
+#if PLATFORM_MAC
+    if (Mode==EWindowMode::Fullscreen && ACEMobile::IsDesktopUI()) return EWindowMode::WindowedFullscreen;
+#endif
+    return Mode;
+}
+
+FString FACEDesktopDisplay::DescribeDrawing(AACEPlayerController* PC)
+{
+    const auto Window=GetGameWindow(PC);
+    auto* Viewport=PC && PC->GetWorld()?PC->GetWorld()->GetGameViewport():(GEngine?GEngine->GameViewport.Get():nullptr);
+    if (!Window || !Viewport || !Viewport->Viewport) return FString();
+    const FIntPoint Pixels=Viewport->Viewport->GetSizeXY();
+    const float Dpi=Window->GetDPIScaleFactor();
+    const auto Mode=Window->GetWindowMode();
+    const TCHAR* ModeName=Mode==EWindowMode::Windowed?TEXT("in a window"):Mode==EWindowMode::Fullscreen?TEXT("exclusive fullscreen"):TEXT("borderless full screen");
+    FString Scale=Dpi>1.01f?FString::Printf(TEXT("Retina, %gx"),FMath::RoundToFloat(Dpi*100)/100):TEXT("1x");
+#if PLATFORM_MAC
+    if (!FPlatformApplicationMisc::IsHighDPIModeEnabled()) Scale=TEXT("Retina drawing is off, so a Retina screen stretches it");
+#endif
+    return FString::Printf(TEXT("Drawing at %d x %d pixels (%s), %s."),Pixels.X,Pixels.Y,*Scale,ModeName);
+}
+
 bool FACEDesktopDisplay::IsModeChangePending() { return Preview.Pending; }
 
 void FACEDesktopDisplay::FinishModeChange(bool Keep)
@@ -333,6 +360,7 @@ void FACEDesktopDisplay::ApplyModeChange(AACEPlayerController* PC,EWindowMode::T
 {
     auto* Settings=UGameUserSettings::GetGameUserSettings();
     if (!Settings || (PC && PC->IsVRActive())) return;
+    if (const auto Sharp=SharpMode(Mode);Sharp!=Mode) { Mode=Sharp;Size=GetMonitorResolution(PC); }
 #if PLATFORM_LINUX
     // A native-sized decorated window cannot fit inside its own desktop work
     // area. The compositor shrinks it (often to an odd size such as 2648x1461).

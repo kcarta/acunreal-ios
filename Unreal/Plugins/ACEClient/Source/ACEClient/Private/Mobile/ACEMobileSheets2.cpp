@@ -9,6 +9,7 @@
 #include "ACESession.h"
 #include "ACEOpcodes.h"
 #include "ACERuntimeOptions.h"
+#include "ACEDesktopDisplay.h"
 #include "Mobile/ACEMobileSettings.h"
 #include "UI/ACERetailObjectNames.h"
 #include "UI/ACEUIGameplayBinder.h"
@@ -186,6 +187,8 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage2(FName Page,FString& Subtitle
             TEXT("30 fps saves battery.")
 #endif
             )];
+        if(ACEMobile::IsDesktopUI())
+            Body->AddSlot().AutoHeight().Padding(14,10,14,0)[K::Text(FACEDesktopDisplay::DescribeDrawing(PC),K::Font::Footnote(),K::Color::Secondary(),true)];
         return Body;
     }
 

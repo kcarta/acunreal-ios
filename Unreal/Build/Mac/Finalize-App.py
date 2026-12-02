@@ -44,6 +44,9 @@ with info.open('rb') as f:
     data = plistlib.load(f)
 data['CFBundleIconFile'] = 'Application.icns'
 data.pop('CFBundleIconName', None)
+# Draw at the display's native pixels (the Mac interface turns high DPI on; without this
+# key macOS would render at point resolution and stretch it, which blurs text).
+data['NSHighResolutionCapable'] = True
 data['CFBundleShortVersionString'] = short_version
 data['CFBundleVersion'] = bundle_version
 data['ACEUpstreamVersion'] = version
