@@ -2,6 +2,7 @@
 #include "ACEWcTerrainRuntime.h"
 #include "ACELoginStreamingWorldSubsystem.h"
 #include "ACEPlayerController.h"
+#include "ACERuntimeOptions.h"
 #include "ACEClientSubsystem.h"
 #include "ACUnrealPawn.h"
 #include "ACELoginHUD.h"
@@ -164,11 +165,9 @@ void AACUnrealGameMode::StartPlay()
 			Settings->bForceNoPrecomputedLighting = true;
 		}
 	}
-	// Force 100% screen percentage — temporal upsampling / dynamic res causes DAT texture flicker.
-	if (IConsoleVariable* ScreenPct = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
-	{
-		ScreenPct->Set(100.f, ECVF_SetByCode);
-	}
+	// Screen percentage from the player's World resolution (100% by default); temporal
+	// upsampling / dynamic res stay off below because they cause DAT texture flicker.
+	ACERuntimeOptions::ApplyWorldResolution();
 	if (IConsoleVariable* DynRes = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicRes.OperationMode")))
 	{
 		DynRes->Set(0, ECVF_SetByCode);

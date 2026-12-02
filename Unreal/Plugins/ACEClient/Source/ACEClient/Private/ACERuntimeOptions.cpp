@@ -78,6 +78,7 @@ void Apply()
  }
  // Keep the existing neutral transfer function; brightness now adjusts the
  // final world image rather than bending gamma while leaving whites at full intensity.
+ ApplyWorldResolution();
  if (auto* C=IConsoleManager::Get().FindConsoleVariable(TEXT("r.TonemapperGamma"))) C->Set(2.2f,ECVF_SetByGameSetting);
  if (auto* C=IConsoleManager::Get().FindConsoleVariable(TEXT("ace.Display.Brightness"))) C->Set(Get(TEXT("ScreenBrightness")),ECVF_SetByGameSetting);
  if (auto* C=IConsoleManager::Get().FindConsoleVariable(TEXT("ace.Display.Contrast"))) C->Set(Get(TEXT("Contrast")),ECVF_SetByGameSetting);
@@ -85,6 +86,12 @@ void Apply()
  for(TObjectIterator<UACERetailTextBlock> It;It;++It)if(IsValid(*It))It->RefreshUIFont();
  for(TObjectIterator<UACEUIGameplayBinder> It;It;++It)if(IsValid(*It)&&!It->IsTemplate())It->RefreshUIFontLayout();
  if (GConfig) GConfig->Flush(false,GGameUserSettingsIni);
+}
+void ApplyWorldResolution()
+{
+ // Spatial upscale only: temporal upsampling and dynamic resolution stay off (DAT texture flicker).
+ if (auto* C=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+  C->Set(FMath::Clamp(FMath::RoundToFloat(Get(TEXT("WorldResolution"))),50.f,100.f),ECVF_SetByCode);
 }
 float SoundGain(bool bAmbient)
 {

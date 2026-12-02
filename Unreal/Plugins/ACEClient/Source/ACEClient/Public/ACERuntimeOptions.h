@@ -27,11 +27,16 @@ inline constexpr FOption Values[] = {
  {TEXT("DynamicLightingQuality"),TEXT("Dynamic lights"),2,0,2},
  {TEXT("CameraAlignToSlope"),TEXT("Align camera to slope"),1,0,1},
  {TEXT("EffectLightLimit"),TEXT("Effect light limit"),8,0,64},
- {TEXT("LandscapeRadius"),TEXT("Landscape Radius"),5,5,25}
+ {TEXT("LandscapeRadius"),TEXT("Landscape Radius"),5,5,25},
+ // Percent of the window's pixels the 3D world renders at (r.ScreenPercentage); the interface
+ // always draws at full resolution. Mac Video page: Full, 75%, 50%.
+ {TEXT("WorldResolution"),TEXT("World resolution"),100,50,100}
 };
 ACECLIENT_API float Get(const TCHAR* Key);
 ACECLIENT_API void Set(const TCHAR* Key, float Value);
 ACECLIENT_API void Apply();
+/** r.ScreenPercentage from WorldResolution. SetByCode, the priority the game mode uses. */
+ACECLIENT_API void ApplyWorldResolution();
 /** Applied lighting preference: 0 off, 1 reduced, 2 full. No config reads per effect. */
 ACECLIENT_API int32 DynamicLightingQuality();
 ACECLIENT_API float SoundGain(bool bAmbient);

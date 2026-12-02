@@ -325,7 +325,10 @@ FString FACEDesktopDisplay::DescribeDrawing(AACEPlayerController* PC)
     else if (!FPlatformApplicationMisc::IsHighDPIAwarenessEnabled())
         Scale=TEXT("Retina drawing is off: the Mac interface's high DPI request did not reach the engine");
 #endif
-    return FString::Printf(TEXT("Drawing at %d x %d pixels (%s), %s."),Pixels.X,Pixels.Y,*Scale,ModeName);
+    FString World;
+    if (const auto* Pct=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")); Pct && Pct->GetFloat()<99.5f)
+        World=FString::Printf(TEXT(" The world draws at %d x %d."),FMath::RoundToInt(Pixels.X*Pct->GetFloat()/100),FMath::RoundToInt(Pixels.Y*Pct->GetFloat()/100));
+    return FString::Printf(TEXT("Drawing at %d x %d pixels (%s), %s.%s"),Pixels.X,Pixels.Y,*Scale,ModeName,*World);
 }
 
 bool FACEDesktopDisplay::IsModeChangePending() { return Preview.Pending; }
@@ -425,7 +428,7 @@ void FACEDesktopDisplay::ResetGraphics(AACEPlayerController* PC)
             || FCString::Strcmp(Option.Key,TEXT("FieldOfViewDegrees"))==0 || FCString::Strcmp(Option.Key,TEXT("Anisotropy"))==0
             || FCString::Strcmp(Option.Key,TEXT("DesktopUIScale"))==0 || FCString::Strcmp(Option.Key,TEXT("CursorScale"))==0
             || FCString::Strcmp(Option.Key,TEXT("ConstrainUIWindows"))==0 || FCString::Strcmp(Option.Key,TEXT("DynamicLightingQuality"))==0
-            || FCString::Strcmp(Option.Key,TEXT("EffectLightLimit"))==0)
+            || FCString::Strcmp(Option.Key,TEXT("EffectLightLimit"))==0 || FCString::Strcmp(Option.Key,TEXT("WorldResolution"))==0)
             ACERuntimeOptions::Set(Option.Key,Option.Default);
     Settings->ApplySettings(false);Settings->ConfirmVideoMode();Settings->SaveSettings();ACERuntimeOptions::Apply();
     if (PC) PC->RefreshDesktopDisplayInputMode();

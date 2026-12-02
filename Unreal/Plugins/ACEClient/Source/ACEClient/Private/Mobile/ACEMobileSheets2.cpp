@@ -175,6 +175,16 @@ TSharedPtr<SWidget> UACEMobileWidget::BuildKitPage2(FName Page,FString& Subtitle
             Body->AddSlot().AutoHeight().Padding(16,12,16,0)[K::Text(FString::Printf(TEXT("FIELD OF VIEW · %.0f°"),Fov),K::Font::SectionHeader(),K::Color::Tertiary())];
             Body->AddSlot().AutoHeight().Padding(8,0)[K::Slider((Fov-60.f)/60.f,[this](float V){if(PC)PC->MobileSetFieldOfView(FMath::RoundToFloat(60.f+V*60.f));})];
         }
+        // World resolution (Mac): the 3D world's share of the window's pixels; text stays sharp.
+        if(ACEMobile::IsDesktopUI())
+        {
+            const int32 Pct=FMath::RoundToInt(ACERuntimeOptions::Get(TEXT("WorldResolution")));
+            const int32 Steps[]={100,75,50};
+            Body->AddSlot().AutoHeight().Padding(16,12,16,0)[K::Text(TEXT("WORLD RESOLUTION"),K::Font::SectionHeader(),K::Color::Tertiary())];
+            Body->AddSlot().AutoHeight()[K::Segmented({TEXT("Full"),TEXT("75%"),TEXT("50%")},Pct>87?0:Pct>62?1:2,
+                [this,Steps](int32 I){ACERuntimeOptions::Set(TEXT("WorldResolution"),float(Steps[I]));ACERuntimeOptions::Apply();BuildPanel();})];
+            Body->AddSlot().AutoHeight().Padding(16,4,16,6)[K::Text(TEXT("Lower draws the world with fewer pixels and runs faster. Text and windows stay sharp."),K::Font::Footnote(),K::Color::Secondary(),true)];
+        }
         Body->AddSlot().AutoHeight().Padding(16,12,16,0)[K::Text(TEXT("FRAME RATE"),K::Font::SectionHeader(),K::Color::Tertiary())];
         Body->AddSlot().AutoHeight()[K::Segmented({TEXT("30 fps"),TEXT("60 fps")},Video->GetFrameRateLimit()<=31?0:1,[this,Video](int32 I){Video->SetFrameRateLimit(I==0?30:60);Video->ApplyNonResolutionSettings();Video->SaveSettings();BuildPanel();})];
         TArray<TSharedRef<SWidget>> Rows;
